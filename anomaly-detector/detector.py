@@ -23,8 +23,9 @@ import re
 import signal
 import sys
 import time
-from collections import Counter, defaultdict, deque
+from collections import defaultdict, deque
 from collections.abc import Callable
+from dataclasses import replace
 
 import joblib
 import numpy as np
@@ -81,111 +82,90 @@ class RuleBasedDetector:
         self.loki = loki
         self.sel = selectors or Selectors()
 
+    def _failed_logins(
+        self, line_filter: str, window_minutes: int, now: datetime.datetime
+    ) -> list[tuple[re.Match, dict]]:
+        """Nesėkmingų SSH prisijungimų įrašai per laiko langą su atpažintu šaltinio adresu."""
+        entries = self.loki.query_range(
+            f"{self.sel.syslog} {line_filter}",
+            start=now - datetime.timedelta(minutes=window_minutes),
+            end=now,
+        )
+        matches = ((_SSH_SOURCE_RE.match(entry["line"]), entry) for entry in entries)
+        return [(match, entry) for match, entry in matches if match]
+
     def check_ssh_bruteforce(
         self, window_minutes: int = 5, now: datetime.datetime | None = None
     ) -> list[Alert]:
         """Bent SSH_BRUTE_THRESHOLD nesėkmingų SSH prisijungimų iš to paties IP per laiko langą."""
-        alerts = []
         now = now or utcnow()
-        start = now - datetime.timedelta(minutes=window_minutes)
+        entries_by_ip: dict[str, list[dict]] = defaultdict(list)
+        for match, entry in self._failed_logins('|= "Failed password"', window_minutes, now):
+            entries_by_ip[match["ip"]].append(entry)
 
-        lines = self.loki.query_range(
-            f'{self.sel.syslog} |= "Failed password"',
-            start=start,
-            end=now,
-        )
-
-        ip_counts: Counter = Counter()
-        ip_hosts: dict[str, set] = defaultdict(set)
-        ip_lines: dict[str, list[str]] = defaultdict(list)
-
-        for entry in lines:
-            match = _SSH_SOURCE_RE.match(entry["line"])
-            if match:
-                ip = match["ip"]
-                ip_counts[ip] += 1
-                host = entry["labels"].get("host", "unknown")
-                ip_hosts[ip].add(host)
-                if len(ip_lines[ip]) < SAMPLE_LINE_LIMIT:
-                    ip_lines[ip].append(entry["line"])
-
-        for ip, count in ip_counts.items():
-            if count >= SSH_BRUTE_THRESHOLD:
-                severity = "high" if count >= SSH_BRUTE_THRESHOLD * 3 else "medium"
-                alerts.append(Alert(
-                    timestamp=now.isoformat(),
-                    severity=severity,
-                    detection_method="rule",
-                    alert_type="ssh_bruteforce",
-                    description=(
-                        f"SSH brute-force aptiktas: {count} nesėkmingų bandymų "
-                        f"per {window_minutes} min iš IP {ip}"
-                    ),
-                    source_ip=ip,
-                    source_host=", ".join(sorted(ip_hosts[ip])),
-                    details={
-                        "failed_attempts": count,
-                        "window_minutes": window_minutes,
-                        "threshold": SSH_BRUTE_THRESHOLD,
-                        "target_hosts": sorted(ip_hosts[ip]),
-                    },
-                    sample_lines=ip_lines[ip],
-                ))
-
+        alerts = []
+        for ip, entries in entries_by_ip.items():
+            count = len(entries)
+            if count < SSH_BRUTE_THRESHOLD:
+                continue
+            hosts = sorted({entry["labels"].get("host", "unknown") for entry in entries})
+            alerts.append(Alert(
+                timestamp=now.isoformat(),
+                severity="high" if count >= SSH_BRUTE_THRESHOLD * 3 else "medium",
+                detection_method="rule",
+                alert_type="ssh_bruteforce",
+                description=(
+                    f"SSH brute-force aptiktas: {count} nesėkmingų bandymų "
+                    f"per {window_minutes} min iš IP {ip}"
+                ),
+                source_ip=ip,
+                source_host=", ".join(hosts),
+                details={
+                    "failed_attempts": count,
+                    "window_minutes": window_minutes,
+                    "threshold": SSH_BRUTE_THRESHOLD,
+                    "target_hosts": hosts,
+                },
+                sample_lines=[entry["line"] for entry in entries[:SAMPLE_LINE_LIMIT]],
+            ))
         return alerts
 
     def check_unauthorized_access(
         self, window_minutes: int = 5, now: datetime.datetime | None = None
     ) -> list[Alert]:
         """Bent 3 skirtingi neegzistuojančių naudotojų vardai iš to paties IP per laiko langą."""
-        alerts = []
         now = now or utcnow()
-        start = now - datetime.timedelta(minutes=window_minutes)
-
+        attempts_by_ip: dict[str, list[tuple[str, str]]] = defaultdict(list)   # (vardas, eilutė)
         # OpenSSH rašo abi formas: „Invalid user X from IP“ ir
         # „Failed password for invalid user X from IP“, todėl raidžių dydis ignoruojamas.
-        lines = self.loki.query_range(
-            f'{self.sel.syslog} |~ "(?i)invalid user"',
-            start=start,
-            end=now,
-        )
-
-        # Skaičiuojami skirtingi vardai: kartojamas tas pats vardas yra slaptažodžio spėjimas, ne skenavimas.
-        users_by_ip: dict[str, set[str]] = defaultdict(set)
-        attempts_by_ip: Counter = Counter()
-        lines_by_ip: dict[str, list[str]] = defaultdict(list)
-
-        for entry in lines:
-            match = _SSH_SOURCE_RE.match(entry["line"])
-            user = match and _INVALID_USER_RE.search(match["head"])
+        for match, entry in self._failed_logins('|~ "(?i)invalid user"', window_minutes, now):
+            user = _INVALID_USER_RE.search(match["head"])
             if user:
-                ip = match["ip"]
-                users_by_ip[ip].add(user[1])
-                attempts_by_ip[ip] += 1
-                if len(lines_by_ip[ip]) < SAMPLE_LINE_LIMIT:
-                    lines_by_ip[ip].append(entry["line"])
+                attempts_by_ip[match["ip"]].append((user[1], entry["line"]))
 
-        for ip, users in users_by_ip.items():
-            unique_user_count = len(users)
-            if unique_user_count >= 3:
-                alerts.append(Alert(
-                    timestamp=now.isoformat(),
-                    severity="high",
-                    detection_method="rule",
-                    alert_type="invalid_user_scan",
-                    description=(
-                        f"Vartotojų skenavimas aptiktas: {unique_user_count} skirtingi "
-                        f"vartotojų vardai iš IP {ip}"
-                    ),
-                    source_ip=ip,
-                    details={
-                        "usernames_tried": sorted(users),
-                        "unique_username_count": unique_user_count,
-                        "attempt_count": attempts_by_ip[ip],
-                    },
-                    sample_lines=lines_by_ip[ip],
-                ))
-
+        alerts = []
+        for ip, attempts in attempts_by_ip.items():
+            # Skaičiuojami skirtingi vardai: kartojamas tas pats vardas yra slaptažodžio spėjimas, ne skenavimas.
+            users = sorted({user for user, _ in attempts})
+            if len(users) < 3:
+                continue
+            alerts.append(Alert(
+                timestamp=now.isoformat(),
+                severity="high",
+                detection_method="rule",
+                alert_type="invalid_user_scan",
+                description=(
+                    f"Vartotojų skenavimas aptiktas: {len(users)} skirtingi "
+                    f"vartotojų vardai iš IP {ip}"
+                ),
+                source_ip=ip,
+                details={
+                    "usernames_tried": users,
+                    "unique_username_count": len(users),
+                    "attempt_count": len(attempts),
+                },
+                sample_lines=[line for _, line in attempts[:SAMPLE_LINE_LIMIT]],
+            ))
         return alerts
 
     def check_firewall_events(
@@ -241,6 +221,19 @@ class StatisticalDetector:
     def _count(self, selector: str, window_minutes: int, now: datetime.datetime) -> float:
         return self.loki.count(f"sum(count_over_time({selector}[{window_minutes}m]))", at=now)
 
+    def _baseline_ready(self, now: datetime.datetime, current_count: float) -> bool:
+        """Ar sukaupta pakankamai matavimų, kad dabartinį kiekį būtų galima vertinti."""
+        # Jei istorijos langas trumpesnis už baseline_warmup_hours, pakanka, kad jis būtų užpildytas.
+        warmup_s = min(self.baseline_warmup_hours, self.baseline_window_hours) * 3600
+        span_s = now.timestamp() - self.baseline_history[0][0] if self.baseline_history else 0.0
+        if len(self.baseline_history) >= 5 and span_s >= warmup_s:
+            return True
+        logger.info(
+            f"Renkamas baseline: {len(self.baseline_history)} įrašų, "
+            f"{span_s / 60:.0f}/{warmup_s / 60:.0f} min (dabartinis: {current_count:.0f})"
+        )
+        return False
+
     def check_log_volume_spike(
         self, window_minutes: int = 5, now: datetime.datetime | None = None
     ) -> list[Alert]:
@@ -251,15 +244,7 @@ class StatisticalDetector:
         stream = self.sel.syslog
 
         current_count = self._count(stream, window_minutes, now)
-
-        # Jei istorijos langas trumpesnis už baseline_warmup_hours, pakanka, kad jis būtų užpildytas.
-        warmup_s = min(self.baseline_warmup_hours, self.baseline_window_hours) * 3600
-        span_s = now.timestamp() - self.baseline_history[0][0] if self.baseline_history else 0.0
-        if len(self.baseline_history) < 5 or span_s < warmup_s:
-            logger.info(
-                f"Renkamas baseline: {len(self.baseline_history)} įrašų, "
-                f"{span_s / 60:.0f}/{warmup_s / 60:.0f} min (dabartinis: {current_count:.0f})"
-            )
+        if not self._baseline_ready(now, current_count):
             self._update_baseline(now, current_count)
             return alerts
 
@@ -444,6 +429,35 @@ class MLDetector:
             logger.info(f"ML modelis užfiksuotas ({len(self.training_data)} pavyzdžių)")
         return True
 
+    def _classify(
+        self, host: str, features: list[float], now: datetime.datetime
+    ) -> Alert | None:
+        """Įspėjimas, jei modelis įrenginio požymius laiko anomalija."""
+        sample = np.array([features])
+        prediction = self.model.predict(sample)
+        score = self.model.score_samples(sample)[0]
+        if prediction[0] != -1:
+            return None
+        return Alert(
+            timestamp=now.isoformat(),
+            severity="high" if score < -0.7 else "medium",
+            detection_method="ml",
+            alert_type="ml_anomaly",
+            description=f"ML anomalija aptikta host '{host}': score={score:.3f}",
+            source_host=host,
+            details={
+                "anomaly_score": round(score, 4),
+                "features": {
+                    "log_count": features[0],
+                    "unique_programs": features[1],
+                    "error_rate": round(features[2], 4),
+                    "unique_ips": features[3],
+                    "avg_msg_length": round(features[4], 2),
+                },
+                "training_samples": len(self.training_data),
+            },
+        )
+
     def detect(
         self, window_minutes: int = 10, now: datetime.datetime | None = None
     ) -> list[Alert]:
@@ -451,57 +465,27 @@ class MLDetector:
         Kol modelis neužfiksuotas (`frozen`), dabartiniai požymiai pirma įtraukiami į mokymo imtį,
         tik tada klasifikuojami.
         """
-        alerts = []
         now = now or utcnow()
-
         host_features = self._metric_features(now, window_minutes)
+        if not host_features or not self._train(host_features):
+            return []
 
-        if not host_features:
-            return alerts
-
-        if not self._train(host_features):
-            return alerts
-
-        if self.is_trained:
-            for host, features in host_features.items():
-                try:
-                    X = np.array([features])
-                    prediction = self.model.predict(X)
-                    score = self.model.score_samples(X)[0]
-
-                    if prediction[0] == -1:  # Anomalija
-                        severity = "high" if score < -0.7 else "medium"
-                        alerts.append(Alert(
-                            timestamp=now.isoformat(),
-                            severity=severity,
-                            detection_method="ml",
-                            alert_type="ml_anomaly",
-                            description=(
-                                f"ML anomalija aptikta host '{host}': "
-                                f"score={score:.3f}"
-                            ),
-                            source_host=host,
-                            details={
-                                "anomaly_score": round(score, 4),
-                                "features": {
-                                    "log_count": features[0],
-                                    "unique_programs": features[1],
-                                    "error_rate": round(features[2], 4),
-                                    "unique_ips": features[3],
-                                    "avg_msg_length": round(features[4], 2),
-                                },
-                                "training_samples": len(self.training_data),
-                            },
-                        ))
-                except Exception as e:
-                    logger.warning(f"ML klasifikavimo klaida '{host}': {e}")
-
-        else:
+        if not self.is_trained:
             logger.info(
                 f"ML modelis renka duomenis: "
                 f"{len(self.training_data)}/{self.min_training_samples}"
             )
+            return []
 
+        alerts = []
+        for host, features in host_features.items():
+            try:
+                alert = self._classify(host, features, now)
+            except Exception as e:
+                logger.warning(f"ML klasifikavimo klaida '{host}': {e}")
+                continue
+            if alert:
+                alerts.append(alert)
         return alerts
 
 
@@ -599,6 +583,56 @@ class Engine:
         return raw_alerts, new_alerts
 
 
+# Eilučių ilgį, naudotojų ir įrenginių vardus parenka žurnalo siuntėjas: be ribų vienas suklastotas
+# įspėjimas istorijoje užimtų dešimtis megabaitų.
+_MAX_SAMPLE_BYTES = 65_536   # visoms vieno įspėjimo žurnalo eilutėms kartu
+_MAX_FIELD_BYTES = 16_384    # kiekvienam kitam laukui
+_CUT_MARK = "[…]"            # be žodžių, nes sąsaja yra dviejų kalbų
+
+
+def _file_size(text: str) -> int:
+    """Kiek baitų tekstas užima istorijos faile: pavyzdžiui, valdymo simbolis ten rašomas šešiais ženklais."""
+    return len(json.dumps(text, ensure_ascii=False).encode("utf-8", "replace"))
+
+
+def _cut_text(text: str, limit: int) -> str:
+    kept = text
+    while (size := _file_size(kept)) > limit:
+        kept = kept[:len(kept) * limit // size]
+    return text if kept == text else f"{kept} {_CUT_MARK}"
+
+
+def _cut_names(names: list[str], limit: int) -> list[str]:
+    """Vardai, telpantys į `limit` baitų. Pats vardas nekarpomas, kad nevirstų kito įrenginio vardu."""
+    kept: list[str] = []
+    for name in sorted(names, key=_file_size):   # trumpiausi pirmi, kad ilgi suklastoti vardai neišstumtų tikrų
+        limit -= _file_size(name)
+        if limit < 0:
+            return [*sorted(kept), _CUT_MARK]
+        kept.append(name)
+    return names
+
+
+def _shortened(alert: Alert) -> Alert:
+    """Įspėjimo kopija istorijai: per ilgi tekstai nukirpti. Vertinimo duomenų įspėjimų šios ribos nekeičia."""
+    def cut(value):
+        if isinstance(value, str):
+            return _cut_text(value, _MAX_FIELD_BYTES)
+        return _cut_names(value, _MAX_FIELD_BYTES) if isinstance(value, list) else value
+
+    lines = alert.sample_lines
+    if sum(map(_file_size, lines)) > _MAX_SAMPLE_BYTES:
+        lines = [_cut_text(line, _MAX_SAMPLE_BYTES // len(lines)) for line in lines]
+    return replace(
+        alert,
+        description=cut(alert.description),
+        source_ip=cut(alert.source_ip),
+        source_host=", ".join(cut(alert.source_host.split(", "))),
+        details={key: cut(value) for key, value in alert.details.items()},
+        sample_lines=lines,
+    )
+
+
 class AlertHistory:
     """Įrašo įspėjimus vietoje. Pranešimus į pokalbių kanalą siunčia skydelis."""
 
@@ -606,6 +640,7 @@ class AlertHistory:
         self.unsaved: list[Alert] = []   # neįrašyti (pvz., pilnas diskas): bandoma kitą ciklą
 
     def record(self, alerts: list[Alert]):
+        alerts = [_shortened(alert) for alert in alerts]
         for alert in alerts:
             logger.warning("[%s] %s: %s", alert.severity.upper(), alert.alert_type, alert.description)
         self.save_history(self.unsaved + alerts)
@@ -644,7 +679,7 @@ class AlertHistory:
             return []
 
 
-def main():
+def _log_settings():
     logger.info("=" * 60)
     logger.info("Anomalijų aptikimo sistema paleista")
     logger.info(f"Loki URL: {LOKI_URL}")
@@ -654,10 +689,9 @@ def main():
     logger.info(f"ML sluoksnis: {'įjungtas' if ENABLE_ML else 'išjungtas'}")
     logger.info("=" * 60)
 
-    loki = LokiClient(LOKI_URL)
 
+def _wait_for_loki(loki: LokiClient, max_wait: int = 300):
     logger.info("Laukiama kol Loki bus pasiruošęs...")
-    max_wait = 300
     waited = 0
     while not loki.is_ready():
         if waited >= max_wait:
@@ -667,16 +701,34 @@ def main():
         waited += 5
     logger.info("Loki pasiruošęs!")
 
-    engine = Engine(loki)
-    history = AlertHistory()
 
-    # ATT&CK katalogą įrašome į /data, kad dashboard galėtų parodyti aprėptį.
+def _write_attack_catalog():
+    """ATT&CK katalogą įrašome į /data, kad dashboard galėtų parodyti aprėptį."""
     try:
         with open(os.path.join(DATA_DIR, "attack_catalog.json"), "w") as f:
             json.dump({"catalog": attack_catalog.CATALOG, "techniques": attack_catalog.TECHNIQUES,
                        "lab_technique_set": attack_catalog.LAB_TECHNIQUE_SET}, f, ensure_ascii=False)
     except OSError as e:
         logger.warning(f"Nepavyko įrašyti attack_catalog.json: {e}")
+
+
+def _touch_heartbeat():
+    """Heartbeat failas healthcheck'ui ir dashboard'o būklės skydeliui (bendras /data volume)."""
+    try:
+        with open(os.path.join(DATA_DIR, "detector.alive"), "w"):
+            pass
+    except OSError:
+        pass
+
+
+def main():
+    _log_settings()
+    loki = LokiClient(LOKI_URL)
+    _wait_for_loki(loki)
+
+    engine = Engine(loki)
+    history = AlertHistory()
+    _write_attack_catalog()
 
     shutdown_requested = False
 
@@ -690,14 +742,7 @@ def main():
 
     while not shutdown_requested:
         logger.info(f"--- Tikrinimo ciklas #{engine.iteration + 1} ---")
-
-        # Heartbeat failas healthcheck'ui ir dashboard'o būklės skydeliui (bendras /data volume)
-        try:
-            with open(os.path.join(DATA_DIR, "detector.alive"), "w"):
-                pass
-        except OSError:
-            pass
-
+        _touch_heartbeat()
         all_alerts, new_alerts = engine.run_cycle(utcnow())
 
         if new_alerts or history.unsaved:

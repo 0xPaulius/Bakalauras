@@ -104,6 +104,29 @@ function renderAlertDetails(details) {
   });
 }
 
+function renderTechniques(techniques) {
+  const row = el("alert-info-attack-row");
+  const wrap = el("alert-info-attack");
+  setText("alert-info-attack-label", t("alert_techniques"));
+  if (!row || !wrap) return;
+  row.classList.toggle("hidden", !techniques.length);
+  wrap.replaceChildren(...techniques.map(tid => {
+    const chip = document.createElement("span");
+    chip.className = "mono text-[11.5px] px-1.5 py-0.5 rounded bg-hover text-accent";
+    chip.textContent = tid;
+    return chip;
+  }));
+}
+
+// Žurnalo eilutės, sukėlusios įspėjimą
+function renderSampleLines(lines) {
+  const rawWrap = el("alert-info-raw-wrap");
+  const rawPre = el("alert-info-raw");
+  if (!rawWrap || !rawPre) return;
+  rawWrap.classList.toggle("hidden", !lines.length);
+  rawPre.textContent = lines.join("\n");
+}
+
 export function openAlertInfo(a) {
   if (!el("alert-info-modal")) return;
 
@@ -121,25 +144,7 @@ export function openAlertInfo(a) {
   setAlertRow("alert-info-ip-row", "alert-info-ip", knownIp(a.source_ip));
   setAlertRow("alert-info-host-row", "alert-info-host", a.source_host);
   setText("alert-info-method", methodLabel(a.detection_method));
-
-  const techs = Array.isArray(a.attack_techniques) ? a.attack_techniques : [];
-  const techRow = el("alert-info-attack-row");
-  const techWrap = el("alert-info-attack");
-  setText("alert-info-attack-label", t("alert_techniques"));
-  if (techRow && techWrap) {
-    techWrap.textContent = "";
-    if (techs.length) {
-      techRow.classList.remove("hidden");
-      techs.forEach(tid => {
-        const chip = document.createElement("span");
-        chip.className = "mono text-[11.5px] px-1.5 py-0.5 rounded bg-hover text-accent";
-        chip.textContent = tid;
-        techWrap.appendChild(chip);
-      });
-    } else {
-      techRow.classList.add("hidden");
-    }
-  }
+  renderTechniques(Array.isArray(a.attack_techniques) ? a.attack_techniques : []);
 
   setText("alert-info-expl", alertExpl(a.alert_type) || a.explanation || "");
 
@@ -148,19 +153,7 @@ export function openAlertInfo(a) {
   setText("alert-info-rec", rec);
 
   renderAlertDetails(a.details);
-
-  // Žurnalo eilutės, sukėlusios įspėjimą
-  const rawWrap = el("alert-info-raw-wrap");
-  const rawPre = el("alert-info-raw");
-  const lines = Array.isArray(a.sample_lines) ? a.sample_lines : [];
-  if (rawWrap && rawPre) {
-    if (lines.length) {
-      rawWrap.classList.remove("hidden");
-      rawPre.textContent = lines.join("\n");
-    } else {
-      rawWrap.classList.add("hidden");
-    }
-  }
+  renderSampleLines(Array.isArray(a.sample_lines) ? a.sample_lines : []);
 
   openDialog("alert-info-modal");
 }

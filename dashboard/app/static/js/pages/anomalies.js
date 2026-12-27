@@ -42,24 +42,25 @@ export function renderPulseChart() {
   const device = state.devices.find(d => d.hostname === host);
   const alerts = filteredAlerts().filter(a => !host || alertMatchesDevice(a, device || { hostname: host }));
   const alertCounts = alertsPerInterval(pts, state.stepSeconds, alerts);
-  const labels = timeLabels(pts, state.lang);
   const scope = [device?.name || host || t("dev_all"), t("chart_step")(state.stepSeconds / 60)];
   setText("pulse-scope", scope.join(", "));
+
+  const labels = timeLabels(pts, state.lang);
   const values = pts.map(p => p.count);
-  const pointRadii  = alertCounts.map(c => (c > 0 ? 5 : 0));
-
+  const pointRadii = alertCounts.map(c => (c > 0 ? 5 : 0));
   if (state.pulseChart) {
-    const ch = state.pulseChart;
-    ch.data.labels = labels;
-    ch.data.datasets[0].data = values;
-    ch.data.datasets[0].pointRadius = pointRadii;
-    ch._alertCounts = alertCounts;
-    restylePulseChart(ch, themeOptions());
-    ch.update("none");
-    return;
+    state.pulseChart.data.labels = labels;
+    Object.assign(state.pulseChart.data.datasets[0], { data: values, pointRadius: pointRadii });
+  } else {
+    state.pulseChart = track(createPulseChart(canvas, labels, values, pointRadii), restylePulseChart);
   }
+  state.pulseChart._alertCounts = alertCounts;
+  restylePulseChart(state.pulseChart, themeOptions());
+  state.pulseChart.update("none");
+}
 
-  state.pulseChart = new Chart(canvas, {
+function createPulseChart(canvas, labels, values, pointRadii) {
+  return new Chart(canvas, {
     type: "line",
     data: {
       labels,
@@ -78,17 +79,7 @@ export function renderPulseChart() {
       interaction: { intersect: false, mode: "index" },
       plugins: {
         legend: { display: false },
-        tooltip: {
-          callbacks: {
-            // Antra eilutė — tik intervalui, kuriame buvo įspėjimų.
-            label: (ctx) => {
-              const ac = (state.pulseChart && state.pulseChart._alertCounts) || [];
-              const n = ac[ctx.dataIndex] || 0;
-              const logs = t("pulse_tip_logs")(numFmt(ctx.parsed.y));
-              return n > 0 ? [logs, t("pulse_tip_alerts")(n)] : logs;
-            },
-          },
-        },
+        tooltip: { callbacks: { label: pulseTooltip } },
       },
       scales: {
         x: { ticks: { maxTicksLimit: 8 } },
@@ -96,10 +87,13 @@ export function renderPulseChart() {
       },
     },
   });
-  state.pulseChart._alertCounts = alertCounts;
-  restylePulseChart(state.pulseChart, themeOptions());
-  state.pulseChart.update("none");
-  track(state.pulseChart, restylePulseChart);
+}
+
+// Antra eilutė — tik intervalui, kuriame buvo įspėjimų.
+function pulseTooltip(item) {
+  const alerts = item.chart._alertCounts?.[item.dataIndex] || 0;
+  const logs = t("pulse_tip_logs")(numFmt(item.parsed.y));
+  return alerts > 0 ? [logs, t("pulse_tip_alerts")(alerts)] : logs;
 }
 
 function restylePulseChart(chart, o) {

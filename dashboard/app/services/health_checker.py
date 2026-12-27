@@ -35,6 +35,12 @@ def _ago(seconds: float) -> str:
     return f"{minutes // (24 * 60)} d."
 
 
+def _overall_status(services: list[ServiceHealth]) -> str:
+    """Blogiausia paslaugų būklė; nežinoma („unknown“) bendros būklės nekeičia."""
+    statuses = {s.status for s in services}
+    return next((status for status in ("critical", "warning") if status in statuses), "ok")
+
+
 class HealthChecker:
     """
     Tikrina paslaugų būklę ir rezultatą 30 s laiko atmintyje. Tuo pat metu gautos užklausos laukia
@@ -65,15 +71,13 @@ class HealthChecker:
         return self._cached
 
     async def _fetch(self) -> HealthStatus:
-        services: list[ServiceHealth] = []
-
         loki_ready = await self._loki.is_ready()
-        services.append(ServiceHealth(
+        services = [ServiceHealth(
             name="loki",
             label="Žurnalų saugykla (Loki)",
             status="ok" if loki_ready else "critical",
             message="Veikia normaliai" if loki_ready else "Nepasiekiama",
-        ))
+        )]
 
         if loki_ready:
             syslog_status, syslog_msg = await self._check_data_freshness()
@@ -81,49 +85,25 @@ class HealthChecker:
             syslog_status = "unknown"
             syslog_msg = "Negalima patikrinti (Loki nepasiekiamas)"
         services.append(ServiceHealth(
-            name="syslog-ng",
-            label="Žurnalų rinkimas (syslog-ng)",
-            status=syslog_status,
-            message=syslog_msg,
-        ))
+            name="syslog-ng", label="Žurnalų rinkimas (syslog-ng)", status=syslog_status, message=syslog_msg))
 
         alloy_status, alloy_msg = await self._check_alloy_ready()
         services.append(ServiceHealth(
-            name="alloy",
-            label="Žurnalų persiuntimas (Alloy)",
-            status=alloy_status,
-            message=alloy_msg,
-        ))
+            name="alloy", label="Žurnalų persiuntimas (Alloy)", status=alloy_status, message=alloy_msg))
 
         if loki_ready:
             ep_status, ep_msg = await self._check_endpoint_telemetry()
             if ep_status is not None:
                 services.append(ServiceHealth(
-                    name="endpoints",
-                    label="Galinių įrenginių telemetrija",
-                    status=ep_status,
-                    message=ep_msg,
-                ))
+                    name="endpoints", label="Galinių įrenginių telemetrija", status=ep_status, message=ep_msg))
 
         detector_status, detector_msg = self._check_detector_health()
         services.append(ServiceHealth(
-            name="anomaly-detector",
-            label="Anomalijų aptikimas",
-            status=detector_status,
-            message=detector_msg,
-        ))
-
-        statuses = [s.status for s in services]
-        if "critical" in statuses:
-            overall = "critical"
-        elif "warning" in statuses:
-            overall = "warning"
-        else:
-            overall = "ok"
+            name="anomaly-detector", label="Anomalijų aptikimas", status=detector_status, message=detector_msg))
 
         return HealthStatus(
             demo_mode=self.demo_mode,
-            overall=overall,
+            overall=_overall_status(services),
             services=services,
             checked_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
         )

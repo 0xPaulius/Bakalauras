@@ -170,4 +170,21 @@ def test_record_only_writes_local_history(tmp_path, monkeypatch):
     assert len(json.loads(path.read_text())) == 1
     history.record([])   # neįrašytas įspėjimas išsaugomas kitą ciklą
     assert json.loads(path.read_text()) == [alert.to_dict()] * 2
+
+    # Eilučių ilgį ir vardus parenka siuntėjas: tikro dydžio įspėjimas nekinta, o suklastotas trumpinamas.
+    path.unlink()
+    genuine = detector.Alert(T0.isoformat(), "high", "rule", "ssh_bruteforce", "Test", "app-server-1, db-1", "10.0.0.9",
+                             {"target_hosts": ["app-server-1", "db-1"], "key": "k" * 16_000}, ["x" * 40_000, *["x" * 1_000] * 14])
+    names = ["0" * 60_000, *(f"vardas-{i:04}" for i in range(5000)), "web-1"]
+    forged = detector.Alert(T0.isoformat(), "high", "rule", "ssh_bruteforce", "y" * 60_000, ", ".join(names[1:]), "a:" * 30_000,
+                            {"usernames_tried": names, "unique_username_count": 5002, "key": "\x01" * 16_000}, ["z" * 60_000] * 15)
+    detector.AlertHistory().record([genuine, forged])
+    first, second = json.loads(path.read_text())
+    assert first == genuine.to_dict()
+    assert len(json.dumps(second)) < 170_000
+    assert len(second["sample_lines"]) == 15 and all(line.endswith("z […]") for line in second["sample_lines"])
+    tried = second["details"]["usernames_tried"]
+    assert tried[:1] + tried[-2:] == ["vardas-0000", "web-1", "[…]"]   # trumpiausi vardai lieka
+    assert second["source_host"].startswith("vardas-0000, ") and second["source_host"].endswith(", web-1, […]")
+    assert second["details"]["unique_username_count"] == 5002
     assert not calls

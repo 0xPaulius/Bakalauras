@@ -110,7 +110,14 @@ export function renderTrafficChart() {
     return;
   }
 
-  const chart = new Chart(canvas, {
+  const chart = createTrafficChart(canvas, labels, values);
+  restyleTrafficChart(chart, themeOptions());
+  chart.update("none");
+  state.trafficChart = track(chart, restyleTrafficChart);
+}
+
+function createTrafficChart(canvas, labels, values) {
+  return new Chart(canvas, {
     type: "bar",
     data: {
       labels,
@@ -135,9 +142,6 @@ export function renderTrafficChart() {
       },
     },
   });
-  restyleTrafficChart(chart, themeOptions());
-  chart.update("none");
-  state.trafficChart = track(chart, restyleTrafficChart);
 }
 
 function restyleTrafficChart(chart, o) {

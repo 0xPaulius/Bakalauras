@@ -226,6 +226,34 @@ function clearSearch() {
   else if (state.page === "devices") renderDevicesPage();
 }
 
+function onSearchInput(ev) {
+  state.search = ev.target.value.trim().toLowerCase();
+  updateSearchUI();
+  if (state.search && state.page === "dashboard") {
+    navigate("anomalies");
+  } else if (state.page === "anomalies") {
+    renderAnomaliesPage();
+  } else if (state.page === "devices") {
+    if (state.deviceKey) navigate("devices");   // paieška — įrenginių sąraše
+    else renderDevicesPage();
+  }
+}
+
+function closeRangeMenuOnOutsideClick(ev) {
+  const btn = el("range-btn");
+  const menu = el("range-menu");
+  if (menu && !menu.classList.contains("hidden") &&
+      btn && !btn.contains(ev.target) && !menu.contains(ev.target)) {
+    closeRangeMenu();
+  }
+}
+
+function refreshWhenVisible() {
+  if (document.visibilityState !== "visible") return;
+  loadTrafficHistory();
+  if (state.page === "devices" && state.deviceKey) loadDeviceDetail();
+}
+
 async function init() {
   if (!requireAuth()) return;
 
@@ -247,36 +275,9 @@ async function init() {
   el("lang-btn")?.addEventListener("click", toggleLang);
   el("logout-btn")?.addEventListener("click", logout);
   initNavigation(enterPage);
-
-  const searchInput = el("search-input");
-  const clearBtn    = el("search-clear");
-
-  if (searchInput) {
-    searchInput.addEventListener("input", () => {
-      state.search = searchInput.value.trim().toLowerCase();
-      updateSearchUI();
-      if (state.search && state.page === "dashboard") {
-        navigate("anomalies");
-      } else if (state.page === "anomalies") {
-        renderAnomaliesPage();
-      } else if (state.page === "devices") {
-        if (state.deviceKey) navigate("devices");   // paieška — įrenginių sąraše
-        else renderDevicesPage();
-      }
-    });
-  }
-
-  if (clearBtn) clearBtn.addEventListener("click", clearSearch);
-
-  // Laiko intervalo meniu uždaromas paspaudus kitur
-  document.addEventListener("click", (ev) => {
-    const btn = el("range-btn");
-    const menu = el("range-menu");
-    if (menu && !menu.classList.contains("hidden") &&
-        btn && !btn.contains(ev.target) && !menu.contains(ev.target)) {
-      closeRangeMenu();
-    }
-  });
+  el("search-input")?.addEventListener("input", onSearchInput);
+  el("search-clear")?.addEventListener("click", clearSearch);
+  document.addEventListener("click", closeRangeMenuOnOutsideClick);
 
   await Promise.allSettled([
     loadHealth(),
@@ -290,11 +291,7 @@ async function init() {
   // Valandos langas „sensta“ ir be naujų įvykių: plytelė, meniu skaičius ir žemėlapis perskaičiuojami.
   setInterval(refreshAlertWindows, ALERT_WINDOW_REFRESH_MS);
 
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible") return;
-    loadTrafficHistory();
-    if (state.page === "devices" && state.deviceKey) loadDeviceDetail();
-  });
+  document.addEventListener("visibilitychange", refreshWhenVisible);
 }
 
 init();

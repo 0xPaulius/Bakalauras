@@ -129,50 +129,50 @@ def _cluster_intervals(events: list[Event], gap: datetime.timedelta) -> list[Att
     return sorted(intervals, key=lambda i: i.start)
 
 
+def _parse_dnsmasq(line: str, year: int, host: str) -> Event | None:
+    m = _DNSMASQ_RE.match(line)
+    if not m or m["mon"] not in _MONTHS:
+        return None
+    hh, mm, ss = (int(x) for x in m["time"].split(":"))
+    ts = datetime.datetime(year, _MONTHS[m["mon"]], int(m["day"]), hh, mm, ss, tzinfo=UTC)
+    return Event(ts=ts, host=host, message=m["msg"], program="dnsmasq", pid=m["pid"], facility="daemon")
+
+
+def _parse_line(rel: str, line: str, year: int) -> Event | None:
+    """Įvykis iš failo `rel` (<host>/logs/...) eilutės; None, jei eilutė ne to formato."""
+    dir_host = rel.split("/", 1)[0].replace("_", "-")  # intranet_server -> intranet-server
+    if "dnsmasq.log" in rel:
+        return _parse_dnsmasq(line, year, dir_host)
+    if "/apache2/" in rel:
+        ts = _parse_apache(line)
+        if ts is None:
+            return None
+        return Event(ts=ts, host=dir_host, message=line, program="apache2", facility="daemon")
+    parsed = _parse_syslog(line, year)
+    if parsed is None:
+        return None
+    ts, host, prog, pid, msg = parsed
+    return Event(ts=ts, host=host, message=msg, program=prog, pid=pid, facility=_facility_for(rel, prog))
+
+
 def load(scenario_dir: str | Path, sources: list[str] | None = None,
          gap_minutes: int = 10) -> Dataset:
     root = Path(scenario_dir)
     meta = _load_yaml_scalar(root / "dataset.yaml")
     start, end = _parse_iso(meta["start"]), _parse_iso(meta["end"])
-    year = start.year
     patterns = sources or DEFAULT_SOURCES
     labels = _load_labels(root)
 
     events: list[Event] = []
     gather = root / "gather"
     for path in sorted(gather.rglob("*")):
-        if not path.is_file():
+        rel = path.relative_to(gather).as_posix()
+        if not path.is_file() or not any(fnmatch.fnmatch(rel, p) for p in patterns):
             continue
-        rel = path.relative_to(gather).as_posix()          # <host>/logs/...
-        if not any(fnmatch.fnmatch(rel, p) for p in patterns):
-            continue
-        dir_host = rel.split("/", 1)[0].replace("_", "-")  # intranet_server -> intranet-server
-        is_apache = "/apache2/" in rel
-        is_dnsmasq = "dnsmasq.log" in rel
         for lineno, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
-            if not line.strip():
+            ev = _parse_line(rel, line, start.year) if line.strip() else None
+            if ev is None:
                 continue
-            if is_dnsmasq:
-                m = _DNSMASQ_RE.match(line)
-                if not m or m["mon"] not in _MONTHS:
-                    continue
-                hh, mm, ss = (int(x) for x in m["time"].split(":"))
-                ts = datetime.datetime(year, _MONTHS[m["mon"]], int(m["day"]), hh, mm, ss, tzinfo=UTC)
-                ev = Event(ts=ts, host=dir_host, message=m["msg"],
-                           program="dnsmasq", pid=m["pid"], facility="daemon")
-            elif is_apache:
-                ts = _parse_apache(line)
-                if ts is None:
-                    continue
-                ev = Event(ts=ts, host=dir_host, message=line,
-                           program="apache2", facility="daemon")
-            else:
-                parsed = _parse_syslog(line, year)
-                if parsed is None:
-                    continue
-                ts, host, prog, pid, msg = parsed
-                ev = Event(ts=ts, host=host, message=msg, program=prog, pid=pid,
-                           facility=_facility_for(rel, prog))
             attack = labels.get((rel, lineno))
             if attack:
                 ev.is_attack = True

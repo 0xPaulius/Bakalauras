@@ -90,57 +90,63 @@ async def _notifier_loop(notifier: Notifier, alert_reader: AlertReader) -> None:
         await asyncio.sleep(NOTIFY_INTERVAL)
 
 
+def _create_services(app: FastAPI, client: httpx.AsyncClient, demo_mode: bool) -> None:
+    """Sukuria paslaugas ir įrašo jas į app.state."""
+    state = app.state
+    state.stream_tickets = {}
+    state.loki = AsyncLokiClient(base_url=LOKI_URL, client=client)
+    state.health_checker = HealthChecker(loki=state.loki, client=client, demo_mode=demo_mode)
+    state.alert_reader = AlertReader()
+    state.device_registry = DeviceRegistry()
+    state.syslog_emitter = SyslogEmitter()
+    state.host_info = HostInfo()
+    state.device_monitor = DeviceMonitor(
+        loki=state.loki,
+        registry=state.device_registry,
+        alert_reader=state.alert_reader,
+        host_info=state.host_info,
+    )
+    state.device_details = DeviceDetailsService(
+        loki=state.loki,
+        registry=state.device_registry,
+        alert_reader=state.alert_reader,
+        host_info=state.host_info,
+    )
+    state.notifier = Notifier(client)
+
+
+async def _stop(task: asyncio.Task | None) -> None:
+    if task is not None:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     auth.get_user_store()   # be pirmojo administratoriaus skydelis nepaleidžiamas
     async with httpx.AsyncClient() as client:
-        loki = AsyncLokiClient(base_url=LOKI_URL, client=client)
-        app.state.stream_tickets = {}
-        app.state.loki = loki
         demo_mode = SYNTHETIC_TRAFFIC and os.getenv("DEMO_ON_START") == "true"
-        app.state.health_checker = HealthChecker(loki=loki, client=client, demo_mode=demo_mode)
-        app.state.alert_reader = AlertReader()
-        app.state.device_registry = DeviceRegistry()
-        app.state.syslog_emitter = SyslogEmitter()
-        app.state.host_info = HostInfo()
-        app.state.device_monitor = DeviceMonitor(
-            loki=loki,
-            registry=app.state.device_registry,
-            alert_reader=app.state.alert_reader,
-            host_info=app.state.host_info,
-        )
-        app.state.device_details = DeviceDetailsService(
-            loki=loki,
-            registry=app.state.device_registry,
-            alert_reader=app.state.alert_reader,
-            host_info=app.state.host_info,
-        )
-        app.state.notifier = Notifier(client)
+        _create_services(app, client, demo_mode)
+        registry, emitter = app.state.device_registry, app.state.syslog_emitter
         traffic_task = asyncio.create_task(
-            _normal_traffic_loop(app.state.device_registry, app.state.syslog_emitter)
+            _normal_traffic_loop(registry, emitter)
         ) if SYNTHETIC_TRAFFIC else None
         if not SYNTHETIC_TRAFFIC:
             logger.info("Sintetinis srautas išjungtas (SYNTHETIC_TRAFFIC=false)")
         # Tik vietinei gynimo demonstracijai. Į kolektorių siunčiami sintetiniai žurnalai.
         if demo_mode:
-            web, router = devices.demo_targets(app.state.device_registry)
+            web, router = devices.demo_targets(registry)
             if web and router:
-                app.state.syslog_emitter.simulate_attack("full", web, router)
-        notifier_task = asyncio.create_task(
-            _notifier_loop(app.state.notifier, app.state.alert_reader)
-        )
+                emitter.simulate_attack("full", web, router)
+        notifier_task = asyncio.create_task(_notifier_loop(app.state.notifier, app.state.alert_reader))
         logger.info("Dashboard paleistas. Loki URL: %s", LOKI_URL)
         try:
             yield
         finally:
-            notifier_task.cancel()
-            if traffic_task is not None:
-                traffic_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await traffic_task
-            with contextlib.suppress(asyncio.CancelledError):
-                await notifier_task
-            app.state.syslog_emitter.close()
+            await _stop(notifier_task)
+            await _stop(traffic_task)
+            emitter.close()
     logger.info("Dashboard sustabdytas.")
 
 
