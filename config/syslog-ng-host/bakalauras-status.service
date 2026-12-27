@@ -1,15 +1,14 @@
-# Kursinis: šio kompiuterio būsenos įrašas (veikimo laikas, CPU, atmintis, diskas, programos).
-# Įdiegia setup-host-syslog-ng.sh; kas minutę paleidžia kursinis-status.timer.
+# Įdiegia setup-host-syslog-ng.sh, kas minutę paleidžia bakalauras-status.timer
 [Unit]
-Description=Kursinis host status record
+Description=Bakalauras host status record
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/libexec/kursinis-status
-SyslogIdentifier=kursinis-status
+ExecStart=/usr/local/libexec/bakalauras-status
+SyslogIdentifier=bakalauras-status
 # oneshot be ribos laukia amžinai: pakibęs loginctl ar df sustabdytų laikmatį.
 TimeoutStartSec=30
-# Tik skaito /proc, df ir loginctl (D-Bus per AF_UNIX): laikinas neprivilegijuotas vartotojas,
+# Tik skaito /proc, df ir loginctl (D-Bus per AF_UNIX): laikinas neprivilegijuotas naudotojas,
 # be tinklo, rašymo ir teisių. /proc nesiaurinamas (ProtectProc) — reikia matyti visus procesus.
 DynamicUser=yes
 CapabilityBoundingSet=

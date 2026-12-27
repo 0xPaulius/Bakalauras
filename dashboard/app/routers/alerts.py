@@ -31,7 +31,7 @@ async def get_alerts_history(
     page: Annotated[int, Query(ge=1)] = 1,
     size: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> AlertList:
-    """Visa įspėjimų istorija su puslapiavimų."""
+    """Visa įspėjimų istorija su puslapiavimu."""
     alerts, total = reader.read_page(page=page, size=size)
     pages = max(1, math.ceil(total / size))
     return AlertList(alerts=alerts, total=total, page=page, pages=pages)

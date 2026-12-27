@@ -2,12 +2,11 @@
 lab/export_run.py ir Loki: eksportas iš gyvo Loki turi grąžinti kiekvieną lango įrašą, o į
 loki-eval tas pats pavadinimas keliamas tik kartą.
 
-Du atvejai, kai įrašai dingdavo tyliai:
+Du atvejai, kai įrašai gali dingti tyliai:
   - ta pati eilutė tuo pačiu laiku dviejuose srautuose (syslog-ng rašo ją į all-*.log ir į
     errors-*.log, Alloy siunčia kaip job="syslog" ir job="errors") — detektorius skaito abu;
-  - žingsnis, kurio atsakymą Loki nukirpo ties `limit`: nukirptas atsakymas nėra pirmieji N įrašų
-    pagal laiką tarp visų srautų (2026-11-19 gyvame Loki 3.4: 5000 įrašų atsakyme trūko 153
-    Security įrašų, senesnių už naujausią atsakymo laiką).
+  - žingsnis, kurio atsakymą Loki nukirpo ties `limit`: nukirptas atsakymas nebūtinai yra
+    pirmieji N įrašų pagal laiką tarp visų srautų.
 """
 from __future__ import annotations
 
@@ -142,8 +141,7 @@ def test_fetch_fails_when_one_instant_holds_more_rows_than_the_limit(monkeypatch
         _fetch(monkeypatch, rows, limit=3)
 
 
-# -- antras eksportas tuo pačiu pavadinimu ---------------------------------------
-# loki-eval senų laiko žymų į jau esamą srautą nebepriima („entry too far behind"), tad antras
+# loki-eval senų laiko žymų į jau esamą srautą nebepriima („entry too far behind“), tad antras
 # eksportas tuo pačiu pavadinimu perrašytų events.jsonl ir nulūžtų neatnaujinęs meta.json.
 
 WINDOW = ["--start", "2026-10-01T08:00:00Z", "--end", "2026-10-01T08:10:00Z"]
@@ -162,8 +160,6 @@ class _Labels:
 
 
 def test_dataset_exists_looks_for_the_name_over_all_time(monkeypatch):
-    # Kitas langas tuo pačiu pavadinimu patektų į tuos pačius srautus: ankstesnį atmestų loki-eval,
-    # vėlesnis sumaišytų du langus viename rinkinyje. Todėl ieškoma pagal pavadinimą, ne pagal langą.
     asked: dict = {}
 
     def fake_get(url: str, params: dict, timeout: int) -> _Labels:
@@ -224,9 +220,8 @@ def test_export_without_push_does_not_ask_loki_eval(tmp_path, monkeypatch, count
     assert _export(tmp_path, "--no-push") == 0
 
 
-# -- sutikrinimas su paties Loki skaičiumi ----------------------------------------
 # Atsakymas, trumpesnis už `limit`, laikomas pilnu; ar jis tikrai pilnas, parodo tik nepriklausomas
-# skaičius: count_over_time per tą patį langą (taip 2026-11-19 ir rasta, kad trūko 153 įrašų).
+# skaičius: count_over_time per tą patį langą.
 
 class _Metric:
     def __init__(self, counts: dict[str, int]) -> None:

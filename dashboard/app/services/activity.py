@@ -1,14 +1,13 @@
 """
-Įrenginio veiksmų srautas („Paskutiniai veiksmai") iš jo žurnalų.
+Įrenginio veiksmai (jo puslapio skiltis „Veiksmai“), atpažinti iš žurnalų.
 
 classify() verčia Loki įrašą į ActivityItem arba None (ne veiksmas). Syslog eilutės
 skaidomos pagal kolektoriaus syslog-ng šabloną į programą ir žinutę; Windows įvykiai —
 Alloy windowsevent JSON. Taisyklės tikrinamos eilės tvarka, galioja pirmoji tikusi.
-Taisyklių pasirinkimas: docs/superpowers/specs/2026-10-29-device-detail-design.md (4.7).
 
 Eilutes gali siųsti bet kas (syslog be autentifikacijos): per ilgos praleidžiamos, o
-reguliarieji reiškiniai parašyti be kvadratinio „backtracking" (tik vienas pradžios taškas
-arba ribotas fragmentas).
+reguliariosios išraiškos parašytos taip, kad jų vykdymo laikas neaugtų kvadratiškai (tik vienas
+pradžios taškas arba ribotas fragmentas).
 """
 from __future__ import annotations
 
@@ -26,9 +25,8 @@ USER_LIMIT = 64
 MAX_LINE_LENGTH = 4096              # syslog: ilgesnės eilutės — ne veiksmai (ir regex darbo riba)
 MAX_WINDOWS_LINE_LENGTH = 131_072   # Windows JSON (scenarijų blokai, užkoduotos komandos); JSON ir regex tiesiniai
 
-# Loki užklausų filtrai (device_details.py). Procesų paleidimai (auditd EXECVE, Sysmon 1) — atskiros
-# užklausos, kad dažni įvykiai neišstumtų retų (paskyros, žurnalo išvalymas) iš eilučių ribos.
-SYSLOG_PREFILTER = "|".join((  # noqa: FLY002 — po vieną alternatyvą, kad būtų skaitoma
+# Loki užklausų filtrai (device_details.py).
+SYSLOG_PREFILTER = "|".join((  # po vieną alternatyvą, kad būtų skaitoma
     "Accepted ", r"Failed \S+ for ", "New session ", "COMMAND=", "session opened for user root",
     "authentication failure", "new user: ", "new group: ", "to group ", "delete user '",
     "password changed for ", "Linux version ", "USER_PROCESS: ", "successfully logged on",
@@ -38,14 +36,14 @@ EXECVE_FILTER = "type=EXECVE"
 WINDOWS_EVENT_IDS = "4624|4625|4720|4726|4732|4740|1102|4104"
 SYSMON_PROCESS_EVENT_ID = "1"
 
-# OpenSSH ≥ 9.8 žurnale — „sshd-session" / „sshd-auth", ne „sshd".
+# OpenSSH ≥ 9.8 žurnale — „sshd-session“ / „sshd-auth“, ne „sshd“.
 _SSHD = {"sshd", "sshd-session", "sshd-auth"}
 
 # syslog-ng šablonas: <laikas> <host> <facility>.<level> <program>[<pid>]: <žinutė>
-_SYSLOG_RE = re.compile(r"^\S+\s+\S+\s+\w+\.\w+\s+(?P<program>[^\[]+)\[\d*\]:\s(?P<message>.*)$", re.DOTALL)
+_SYSLOG_RE = re.compile(r"^\S+\s+\S+\s+\w+\.\w+\s+(?P<program>[^\s\[][^\[]*)\[\d*\]:\s+(?P<message>.*)$", re.DOTALL)
 _EXECVE_ARG_RE = re.compile(r'\ba\d+=("[^"]*"|[0-9A-Fa-f]+)')
-# XML tekste „<" visada užkoduotas (&lt;), tad reikšmė baigiasi ties pirmu „<" — tiesinis reiškinys.
-# Alloy v1.20.1 rašo <Data Name='K'> (viengubos kabutės), kiti šaltiniai — dvigubas; abu priimami.
+# XML tekste „<“ visada užkoduotas (&lt;), tad reikšmė baigiasi ties pirmu „<“ — vykdymo laikas tiesinis.
+# Alloy rašo <Data Name='K'> (viengubos kabutės), kiti šaltiniai — dvigubas; abu priimami.
 _DATA_RE = re.compile(r"""<Data Name=["']([^"'<>]+)["']>([^<]*)</Data>""")
 _USERDATA_RE = re.compile(r"<(\w+)>([^<]*)</\1>")
 _LOGON_TYPES = {"2": "interactive", "7": "unlock", "10": "remote", "11": "cached"}
@@ -81,23 +79,30 @@ def _execve_command(args: str) -> str:
 
 
 def _logind(m: re.Match[str], _program: str) -> tuple[str, str] | None:
-    # „manager" (vartotojo systemd), „greeter", „background" sesijos — ne prisijungimai.
+    # „manager“ (naudotojo systemd), „greeter“, „background“ sesijos — ne prisijungimai.
     if m["cls"] not in (None, "user"):
         return None
     return m["user"], f"Session {m['id']} started"
+
+
+def _ssh_failed(m: re.Match[str], _program: str) -> tuple[str, str]:
+    return m[1], f"SSH login failed from {m[2]}"
 
 
 # Programų vardai mažosiomis (lyginama be raidžių dydžio).
 _SYSLOG_RULES: tuple[_Rule, ...] = (
     _rule(_SSHD, r"^Accepted (\S+) for (\S+) from (\S+)", "login",
           lambda m, p: (m[2], f"SSH login from {m[3]} ({m[1]})")),
-    _rule(_SSHD, r"^Failed \S+ for (?:invalid user )?(\S+) from (\S+)", "auth_failed",
-          lambda m, p: (m[1], f"SSH login failed from {m[2]}")),
+    # Raktas tikrinamas tik esamam naudotojui, o po adreso gali būti kliento parašytas sertifikato ID,
+    # todėl galioja pirmasis „from“. Kitose eilutėse vardą pasirenka besijungiantis asmuo, todėl
+    # galioja paskutinis (kaip ir detektoriuje).
+    _rule(_SSHD, r"^Failed (?:publickey|hostbased) for (\S+) from (\S+)", "auth_failed", _ssh_failed),
+    _rule(_SSHD, r"^Failed \S+ for (?:invalid user )?(.*) from (\S+)", "auth_failed", _ssh_failed),
     _rule({"systemd-logind"},
           r"^New session '?(?P<id>[^' ]+?)'? of user '?(?P<user>[^' ]+?)'?(?: with class '(?P<cls>[^']+)'|\.?$)",
           "login", _logind),
-    # sudo: „user : <priežastis> ; ... COMMAND=" — nesėkmė; „user : TTY=... ; COMMAND=" — komanda.
-    # Priežastis baigiasi ne tarpu prieš „ ;" — taip reiškinys lieka tiesinis.
+    # sudo: „user : <priežastis> ; ... COMMAND=“ — nesėkmė; „user : TTY=... ; COMMAND=“ — komanda.
+    # Priežastis baigiasi ne tarpu prieš „ ;“ — taip vykdymo laikas lieka tiesinis.
     _rule({"sudo"}, r"^\s*(\S+) : ([^;=]*[^;=\s]) ;.*COMMAND=", "auth_failed",
           lambda m, p: (m[1], f"sudo: {m[2]}")),
     _rule({"sudo"}, r"^\s*(\S+) : .*COMMAND=(.+)$", "admin",
@@ -105,7 +110,7 @@ _SYSLOG_RULES: tuple[_Rule, ...] = (
     _rule({"su", "su-l"}, r"session opened for user root(?:\(uid=0\))? by ([^\s(]+)", "admin",
           lambda m, p: (m[1], "su to root")),
     # sshd ir sudo nesėkmes aprašo savo eilutės — pam dublikatų nerodome.
-    # „user=" ieškoma tik iki kito „;" (kitaip kiekvienas pakartojimas skenuotų iki galo).
+    # „user=“ ieškoma tik iki kito „;“ (kitaip kiekvienas pakartojimas skenuotų iki galo).
     _rule(None, r"authentication failure;[^;]*\buser=(\S+)", "auth_failed",
           lambda m, p: (m[1], f"{p}: authentication failure"), exclude=_SSHD | {"sudo"}),
     _rule({"useradd"}, r"^new user: name=([^,\s]+)", "account",
@@ -123,7 +128,7 @@ _SYSLOG_RULES: tuple[_Rule, ...] = (
           lambda m, p: (m[1], f"Password changed for {m[1]}")),
     _rule({"kernel"}, r"^Linux version (\S+)", "boot",
           lambda m, p: ("", f"System booted (Linux {m[1]})")),
-    # auditd įrašas žinutės pradžioje (audisp-syslog arba žalias linux_endpoint įrašas).
+    # auditd įrašas žinutės pradžioje (audisp-syslog arba neapdorotas linux_endpoint įrašas).
     _rule(None, r"^(?:node=\S+ )?type=EXECVE msg=audit\([^)]*\): argc=\d+ (.*)$", "command",
           lambda m, p: ("", _execve_command(m[1]))),
     # Demonstraciniai įrenginiai (services/syslog_emitter.py šablonai)
@@ -142,7 +147,7 @@ _SYSLOG_RULES: tuple[_Rule, ...] = (
 
 def _classify_syslog(line: str) -> Found | None:
     m = _SYSLOG_RE.match(line)
-    # Be syslog šablono (linux_endpoint: žalias auditd įrašas) tikrinama visa eilutė.
+    # Be syslog šablono (linux_endpoint: neapdorotas auditd įrašas) tikrinama visa eilutė.
     program, message = (m["program"].strip().lower(), m["message"]) if m else ("", line)
     for rule in _SYSLOG_RULES:
         if (rule.programs is not None and program not in rule.programs) or program in rule.exclude:
@@ -168,7 +173,7 @@ def _from(ip: str) -> str:
 def _classify_windows(obj: dict) -> Found | None:
     try:
         eid = int(obj["event_id"])
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError, OverflowError):
         return None
     d = _win_fields(obj)
     target, subject = d.get("TargetUserName", ""), d.get("SubjectUserName", "")
@@ -199,8 +204,11 @@ def _classify_windows(obj: dict) -> Found | None:
 
 
 def _clean(text: str, limit: int) -> str:
-    """Valdymo ir formatavimo (pvz. bidi) simboliai -> tarpai, tarpai suspaudžiami, ilgis ribojamas."""
-    text = "".join(" " if unicodedata.category(ch) in ("Cc", "Cf") else ch for ch in text)
+    """
+    Valdymo, formatavimo (pvz., bidi) simboliai ir pavieniai surogatai (jų negalima siųsti UTF-8
+    koduote) -> tarpai, tarpai suspaudžiami, ilgis ribojamas.
+    """
+    text = "".join(" " if unicodedata.category(ch) in ("Cc", "Cf", "Cs") else ch for ch in text)
     text = " ".join(text.split())
     return text if len(text) <= limit else text[:limit - 1] + "…"
 

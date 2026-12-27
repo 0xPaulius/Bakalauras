@@ -17,18 +17,9 @@ from app.models.schemas import (
     TrafficHistory,
     TrafficPoint,
 )
-from app.services.loki_client import AsyncLokiClient
+from app.services.loki_client import AsyncLokiClient, ns_to_datetime
 
 router = APIRouter(prefix="/api/traffic", tags=["traffic"], dependencies=[Depends(require_auth)])
-
-
-def _ns_to_iso(ts_ns: str | int) -> str:
-    """Loki įrašo laiką (nanosekundėmis) verčia į ISO formatą."""
-    try:
-        sec = int(ts_ns) / 1e9
-        return datetime.datetime.fromtimestamp(sec, tz=datetime.timezone.utc).isoformat()
-    except (ValueError, TypeError, OSError):
-        return ""
 
 
 def _step_minutes(hours: int) -> int:
@@ -125,10 +116,7 @@ async def get_traffic_logs(
     host: Annotated[str | None, Query(max_length=255)] = None,
     hours: Annotated[int, Query(ge=1, le=168)] = 24,
 ) -> LogLines:
-    """
-    Naujausios žalios žurnalo eilutės (visi aptikti logai). Pateikus `host`
-    parametrą — tik nurodyto įrenginio logai. Naudojama „Visi logai" rodiniui.
-    """
+    """Naujausios neapdorotos žurnalo eilutės: visų įrenginių arba, nurodžius `host`, tik jo."""
     now = datetime.datetime.now(datetime.timezone.utc)
     start = now - datetime.timedelta(hours=hours)
 
@@ -136,15 +124,14 @@ async def get_traffic_logs(
 
     entries = await loki.query_range(selector, start=start, end=now, limit=limit)
 
-    # query_range grąžina naujausius pirmus (direction=backward).
     lines = [
         LogLine(
-            time=_ns_to_iso(e.get("timestamp", "")),
+            time=when.isoformat() if (when := ns_to_datetime(e.get("timestamp"))) else "",
             host=e.get("labels", {}).get("host", ""),
             program=e.get("labels", {}).get("program", ""),
             severity=e.get("labels", {}).get("severity", ""),
             line=e.get("line", ""),
         )
-        for e in entries[:limit]
+        for e in entries
     ]
     return LogLines(lines=lines, total=len(lines))

@@ -1,16 +1,8 @@
-////////////////////////////////////////////////////////////////////
-// Grafana Alloy agentas Windows kompiuteryje (įdiegia install.ps1)
+// Grafana Alloy agentas Windows kompiuteryje: skaito tris įvykių žurnalo kanalus ir siunčia į
+// kolektoriaus priėmimo mazgą (config/alloy/gateway.alloy) per mTLS.
 //
-// Skaito tris įvykių žurnalo kanalus ir siunčia į kolektoriaus šliuzą
-// (config/alloy/gateway.alloy, :3500) per TLS su kliento sertifikatu (mTLS).
-//
-// Kolektoriaus adresą į url įrašo tools/gen-certs.sh bundle (laboratorijoje —
-// lab/windows/provision.ps1); sertifikatus install.ps1 nukopijuoja į
-// C:\ProgramData\Kursinis\certs.
-// Žymimas job="windows" (šliuzo allowlist jį praleidžia); host, channel — etiketės.
-// Likę laukai (event_id, event_data, message, levelText ...) lieka JSON eilutėje,
-// kurią parsina windows_rules.py detektoriuje.
-////////////////////////////////////////////////////////////////////
+// Kolektoriaus adresą į url įrašo tools/gen-certs.sh bundle (laboratorijoje – lab/windows/provision.ps1),
+// o sertifikatus į C:\ProgramData\Bakalauras\certs nukopijuoja install.ps1.
 
 loki.source.windowsevent "security" {
 	eventlog_name          = "Security"
@@ -33,7 +25,8 @@ loki.source.windowsevent "powershell" {
 loki.process "windows" {
 	forward_to = [loki.write.collector.receiver]
 
-	// Etiketėms imame tik mažo kardinalumo laukus (host, channel); JSON lieka log eilute.
+	// Etiketėmis tampa tik laukai, turintys nedaug skirtingų reikšmių. Visas įvykis lieka JSON eilutėje,
+	// kurią skaito anomaly-detector/windows_rules.py.
 	stage.json {
 		expressions = {
 			computer = "computer",
@@ -64,9 +57,9 @@ loki.write "collector" {
 		max_backoff_retries = 0
 
 		tls_config {
-			ca_file   = "C:\\ProgramData\\Kursinis\\certs\\ca.crt"
-			cert_file = "C:\\ProgramData\\Kursinis\\certs\\client.crt"
-			key_file  = "C:\\ProgramData\\Kursinis\\certs\\client.key"
+			ca_file   = "C:\\ProgramData\\Bakalauras\\certs\\ca.crt"
+			cert_file = "C:\\ProgramData\\Bakalauras\\certs\\client.crt"
+			key_file  = "C:\\ProgramData\\Bakalauras\\certs\\client.key"
 		}
 	}
 }

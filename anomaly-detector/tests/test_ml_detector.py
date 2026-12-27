@@ -39,7 +39,6 @@ def _host(count, programs=1, errors=0, ips=0, size=None):
 
 
 def test_feature_vector_shape():
-    """Kiekvienam host'ui turi būti grąžinti 5 požymiai."""
     feats = MLDetector(FakeMetricLoki({"srv-1": _host(2)}), state_dir=None)._metric_features(T0, 10)
     assert "srv-1" in feats
     assert len(feats["srv-1"]) == 5

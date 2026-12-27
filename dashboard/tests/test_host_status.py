@@ -1,4 +1,4 @@
-"""Būsenos (status heartbeat) įrašų tikrinimas, naujausias įrašas ir istorija, sutartis su skriptu."""
+"""Būsenos (status heartbeat) įrašų tikrinimas, naujausias įrašas ir istorija, atitiktis scenarijui."""
 from __future__ import annotations
 
 import datetime
@@ -6,26 +6,25 @@ import json
 import shutil
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
 
 from app.services.host_status import build_status, parse_status_line
 
-SCRIPT = Path(__file__).resolve().parents[2] / "config" / "syslog-ng-host" / "kursinis-status.sh"
+SCRIPT = Path(__file__).resolve().parents[2] / "config" / "syslog-ng-host" / "bakalauras-status.sh"
 NOW = datetime.datetime(2026, 10, 29, 12, 0, tzinfo=datetime.timezone.utc)
 
 VALID = {"v": 1, "uptime_s": 3600, "cpus": 8, "cpu_pct": 12.5, "load": [0.5, 0.4, 0.3],
          "mem_total_kb": 1000, "mem_avail_kb": 250, "disk_used_kb": 40, "disk_avail_kb": 60,
-         "procs": 120, "users": ["oxshan"],
+         "procs": 120, "users": ["jonas"],
          "top": [{"name": "firefox", "n": 12, "cpu": 8.1, "mem_kb": 2400000}]}
 
 
 def line(record) -> str:
     """Eilutė taip, kaip ją įrašo kolektoriaus syslog-ng šablonas."""
     body = record if isinstance(record, str) else json.dumps(record)
-    return f"2026-10-29T12:00:00+00:00 pc daemon.info kursinis-status[123]: {body}"
+    return f"2026-10-29T12:00:00+00:00 pc daemon.info bakalauras-status[123]: {body}"
 
 
 def entry(record, minutes_ago: float) -> dict:
@@ -35,7 +34,7 @@ def entry(record, minutes_ago: float) -> dict:
 
 def test_valid_record_is_parsed():
     rec = parse_status_line(line(VALID))
-    assert rec is not None and rec.cpu_pct == 12.5 and rec.top[0].name == "firefox" and rec.users == ["oxshan"]
+    assert rec is not None and rec.cpu_pct == 12.5 and rec.top[0].name == "firefox" and rec.users == ["jonas"]
 
 
 def test_record_with_only_version_is_valid():
@@ -74,12 +73,12 @@ def test_nan_is_rejected():
 
 
 def test_other_programs_and_long_lines_are_ignored():
-    assert parse_status_line(line(VALID).replace("kursinis-status[", "sshd[")) is None
+    assert parse_status_line(line(VALID).replace("bakalauras-status[", "sshd[")) is None
     assert parse_status_line(line({**VALID, "pad": "x" * 20000})) is None
 
 
 def test_status_must_be_the_program_not_part_of_a_message():
-    assert parse_status_line('2026-10-29T12:00:00+00:00 pc auth.info sshd[1]: kursinis-status[1]: {"v":1}') is None
+    assert parse_status_line('2026-10-29T12:00:00+00:00 pc auth.info sshd[1]: bakalauras-status[1]: {"v":1}') is None
 
 
 @pytest.mark.parametrize("bad_name", ["fire\u202efox", "tab\there", "žąsis"], ids=["bidi", "tab", "non-ascii"])
@@ -106,7 +105,7 @@ def test_build_status_without_records():
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux") or shutil.which("bash") is None,
-                    reason="skriptas skaito Linux /proc")
+                    reason="scenarijus skaito Linux /proc")
 def test_status_script_output_passes_the_parser():
     out = subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True, timeout=30, check=True,
                          env={"PATH": "/usr/bin:/bin", "SAMPLE_SECONDS": "0.2"}).stdout
@@ -119,18 +118,21 @@ def test_status_script_output_passes_the_parser():
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux") or shutil.which("bash") is None,
-                    reason="skriptas skaito Linux /proc")
+                    reason="scenarijus skaito Linux /proc")
 def test_script_survives_hostile_process_names():
-    """Tuščias vardas ir „\\n" varde (prctl PR_SET_NAME) neturi sugadinti įrašo ar paslėpti proceso."""
-    rename = "import ctypes, sys, time; ctypes.CDLL(None).prctl(15, sys.argv[1].encode(), 0, 0, 0); time.sleep(30)"
-    children = [subprocess.Popen([sys.executable, "-c", rename, name], start_new_session=True)
+    """Tuščias vardas ir „\\n“ varde (prctl PR_SET_NAME) neturi sugadinti įrašo ar paslėpti proceso."""
+    rename = ("import ctypes, sys, time; ctypes.CDLL(None).prctl(15, sys.argv[1].encode(), 0, 0, 0); "
+              "print(flush=True); time.sleep(30)")
+    children = [subprocess.Popen([sys.executable, "-c", rename, name], start_new_session=True, stdout=subprocess.PIPE)
                 for name in ("", "evil\nname")]
     try:
-        time.sleep(0.3)
+        for child in children:
+            child.stdout.readline()   # vardas jau pakeistas
         out = subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True, timeout=30, check=True,
                              env={"PATH": "/usr/bin:/bin", "SAMPLE_SECONDS": "0.2", "TOP_N": "1000"}).stdout
     finally:
         for child in children:
             child.kill()
+            child.communicate()
     names = {program["name"] for program in json.loads(out)["top"]}
     assert "?" in names and "evil?name" in names

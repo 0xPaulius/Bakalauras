@@ -1,7 +1,6 @@
 /* Grafana stiliaus tema: spalvos — CSS kintamieji, kad tamsios/šviesios temos
    perjungimas būtų vieno atributo (<html data-theme>) pakeitimas. */
 
-/* ===== Temos kintamieji ===== */
 :root {
   color-scheme: dark;
   --bg: #13161B;
@@ -14,6 +13,7 @@
   --text-muted: rgba(204, 204, 220, .65);
   --text-dim: rgba(204, 204, 220, .7);
   --accent: #5794F2;
+  --primary: #1F62E0;   /* pagrindinio mygtuko fonas: baltas tekstas ant --accent būtų per blankus */
   --ok: #73BF69;
   --warn: #FADE2A;
   --high: #FF9830;
@@ -39,7 +39,7 @@
   --crit: #D0244B;
 }
 
-/* ===== Pagrindas ===== */
+/* Pagrindas */
 html, body { background: var(--bg); color: var(--text); }
 body { font: 13px/1.4 "Inter", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 .mono { font-family: var(--font-mono); }
@@ -56,7 +56,7 @@ body { font: 13px/1.4 "Inter", system-ui, sans-serif; -webkit-font-smoothing: an
 
 .skeleton { background: var(--hover); border-radius: 2px; }
 
-/* ===== Puslapio rėmas ===== */
+/* Puslapio rėmas */
 .app-top { position: fixed; inset: 0 0 auto 0; height: 48px; z-index: 50; display: flex; align-items: center; gap: 12px;
   padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .app-brand { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-muted); white-space: nowrap; }
@@ -75,12 +75,12 @@ body { font: 13px/1.4 "Inter", system-ui, sans-serif; -webkit-font-smoothing: an
 .app-search-count { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
 .app-kbd { font: 10.5px var(--font-mono); color: var(--text-dim); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 .app-actions { display: flex; align-items: center; gap: 8px; }
-/* Ryšio ir sistemos būklė: tik tekstas; spalva keičiasi, kai yra problema */
+/* Ryšio ir sistemos būklė: spalva keičiasi tik esant problemai */
 .app-live, .app-health { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
 .app-live.is-warn, .app-health.is-warning { color: var(--warn); }
 .app-health.is-critical { color: var(--crit); }
 .app-sep { width: 1px; height: 16px; background: var(--line); flex-shrink: 0; }
-/* Legendos ženklas žemėlapio mazgui (spalvoti apskritimai žemėlapyje) */
+/* Legendos taškas: žemėlapio mazgai ir grafiko įspėjimai */
 .app-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-dim); flex-shrink: 0; }
 .app-user { font-size: 12px; color: var(--text-muted); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -103,7 +103,8 @@ body { font: 13px/1.4 "Inter", system-ui, sans-serif; -webkit-font-smoothing: an
 @media (max-width: 767px) {
   .app-content [class*="grid-cols-"] { grid-template-columns: minmax(0, 1fr) !important; }
   .app-content [class*="col-span-"] { grid-column: auto !important; }
-  /* Telefone juosta netelpa: paieška užima likusią vietą, ryšio užrašas slepiamas */
+  /* Siaurame lange juosta netelpa: paieška užima likusią vietą, ryšio užrašas slepiamas
+     (iki 480 px juosta dviejų eilučių, todėl jis vėl rodomas) */
   .app-top { gap: 8px; padding: 0 8px; }
   .app-actions { gap: 4px; }
   .app-content { padding: 14px 10px 24px; }
@@ -142,15 +143,14 @@ body { font: 13px/1.4 "Inter", system-ui, sans-serif; -webkit-font-smoothing: an
   .app-search { order: 3; flex-basis: 100%; }
   .app-actions { margin-inline-start: auto; gap: 6px; }
   .app-live { display: inline-flex; }
-  .app-brand-name { display: none; }
 }
 
-/* ===== Komponentai ===== */
+/* Komponentai */
 .panel { display: flex;
   flex-direction: column; min-width: 0; }
 .panel-h { min-height: 32px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px;
   padding: 10px 0 8px; color: var(--text-strong); font-size: 15px; font-weight: 600; }
-.panel-h small, .panel-sub { color: var(--text-dim); font-size: 11.5px; font-weight: 400; }
+.panel-h small { color: var(--text-dim); font-size: 11.5px; font-weight: 400; }
 .panel-b { padding: 6px 0 16px; min-height: 0; flex: 1; }
 .app-content .grid { column-gap: 28px; row-gap: 16px; }
 .app-content .ctl-row.chart-controls { margin: 0; font-weight: 400; }
@@ -167,7 +167,6 @@ body { font: 13px/1.4 "Inter", system-ui, sans-serif; -webkit-font-smoothing: an
 .stat-v { position: relative; z-index: 1; flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px;
   font-size: 30px; font-weight: 600; line-height: 1; letter-spacing: -.01em; font-variant-numeric: tabular-nums;
   padding-bottom: 14px; color: var(--text-strong); }
-.stat-v small { font-size: 14px; font-weight: 500; color: var(--text-muted); letter-spacing: 0; }
 .stat-spark { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 44px; }
 #threat-panel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -185,9 +184,9 @@ body { font: 13px/1.4 "Inter", system-ui, sans-serif; -webkit-font-smoothing: an
 }
 
 .logs { font: 12px/1.5 var(--font-mono); max-height: 420px; overflow: auto; }
-.logs .ln { padding: 2px 6px; white-space: pre-wrap; word-break: break-all; }
+.logs .ln { padding: 2px 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .logs .ln:hover { background: var(--hover); }
-/* Lygis — teksto spalva, kaip journalctl: klaidos raudonai, perspėjimai geltonai, derinimas blankiai */
+/* Lygis rodomas teksto spalva, kaip journalctl */
 .logs .ln.is-err { color: var(--crit); }
 .logs .ln.is-warn { color: var(--warn); }
 .logs .ln.is-debug { color: var(--text-dim); }
@@ -202,13 +201,13 @@ body { font: 13px/1.4 "Inter", system-ui, sans-serif; -webkit-font-smoothing: an
 .dlg-b { padding: 14px; }
 .dlg-f { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
 .lbl { display: block; margin-bottom: 4px; font-size: 12px; color: var(--text-muted); }
-/* Dialogo skilties antraštė (ne prierašas virš teksto) */
+/* Dialogo skilties antraštė */
 .sec-h { margin-bottom: 4px; font-size: 13px; font-weight: 500; color: var(--text-strong); }
 /* Raktas–reikšmė sąrašas; eilučių display valdo JS (flex / hidden) */
 .kv > div { padding: 5px 0; border-bottom: 1px solid var(--line-weak); }
 .kv > div:last-child { border-bottom: 0; }
 .kv dt { color: var(--text-muted); flex-shrink: 0; }
-.kv dd { text-align: right; min-width: 0; }
+.kv dd { text-align: right; min-width: 0; overflow-wrap: anywhere; }
 
 .btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 4px;
   border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 12.5px; font-weight: 500;
@@ -218,13 +217,13 @@ body { font: 13px/1.4 "Inter", system-ui, sans-serif; -webkit-font-smoothing: an
 .btn .material-symbols-outlined { font-size: 17px; }
 .btn-icon { width: 30px; padding: 0; justify-content: center; }
 .btn-ghost { border-color: transparent; background: none; }
-.btn-primary, .btn-primary:hover { background: var(--accent); border-color: transparent; color: #fff; }
-.btn-danger, .btn-danger:hover { background: var(--crit); border-color: transparent; color: #fff; }
-.btn-primary:hover, .btn-danger:hover { filter: brightness(1.08); }
+.btn-primary, .btn-primary:hover { background: var(--primary); border-color: transparent; color: #fff; }
+.btn-primary:hover { filter: brightness(1.08); }
 
 .input { height: 30px; width: 100%; padding: 0 8px; border-radius: 4px; border: 1px solid var(--line);
   background: var(--bg); color: var(--text); font-size: 12.5px; outline: none; }
 .input:focus { border-color: var(--accent); }
+.input::-ms-reveal { display: none; }  /* Edge's own icon; the login page has its own button */
 .input::placeholder { color: var(--text-dim); }
 
 .switch { appearance: none; width: 32px; height: 18px; border-radius: 9px; background: var(--line); position: relative;
@@ -261,9 +260,10 @@ body { font: 13px/1.4 "Inter", system-ui, sans-serif; -webkit-font-smoothing: an
   background: none; border: 0; cursor: pointer; }
 .link-btn:hover { color: var(--text-strong); }
 
-/* ATT&CK matrica: po stulpelį kiekvienai taktikai, langelio spalva — aprėpties būsena */
+/* ATT&CK matrica. Antraštės aukštis skirtas dviem eilutėms, kad stulpelių linijos sutaptų ir su ilgesniais
+   pavadinimais. */
 .attack-matrix { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 12px 20px; }
-.attack-col h4 { min-height: 36px; display: flex; align-items: flex-end; font-size: 13px; font-weight: 500; line-height: 1.3;
+.attack-col h4 { min-height: 41px; display: flex; align-items: flex-end; font-size: 13px; font-weight: 500; line-height: 1.3;
   color: var(--text-strong); padding: 0 2px 6px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
 .attack-cell { padding: 8px 0; overflow-wrap: anywhere; }
 .attack-cell .mono { font-weight: 600; }
@@ -275,21 +275,21 @@ body { font: 13px/1.4 "Inter", system-ui, sans-serif; -webkit-font-smoothing: an
 .attack-key.is-rule { color: var(--accent); }
 .attack-key.is-none { color: var(--text-dim); }
 
-/* Grafiko legenda su statistika (vidurkis, maksimumas, paskutinė reikšmė) */
+/* Grafiko legenda su statistika */
 .legend-tbl { width: 100%; margin-top: 6px; font-size: 11.5px; color: var(--text-muted); border-collapse: collapse; }
 .legend-tbl th { font-weight: 400; color: var(--text-dim); text-align: right; padding: 2px 8px; }
 .legend-tbl th:first-child, .legend-tbl td:first-child { text-align: left; }
 .legend-tbl td { text-align: right; padding: 2px 8px; color: var(--text); font-variant-numeric: tabular-nums; }
 .legend-swatch { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: 3px; }
 
-/* Juostinis matuoklis (įvykiai pagal lygį) */
+/* Juostinis matuoklis (įspėjimai pagal lygį) */
 .gauge { display: flex; flex-direction: column; justify-content: center; gap: 12px; }
 .gauge-row { display: grid; grid-template-columns: 72px 1fr 28px; align-items: center; gap: 10px; font-size: 12px; color: var(--text-muted); }
 .gauge-track { height: 18px; background: var(--hover); border-radius: 2px; overflow: hidden; }
 .gauge-fill { height: 100%; border-radius: 2px; }
 .gauge-row b { text-align: right; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* Mažos reikšmės po grafiku (pasirinktas įrenginys, sumos) */
+/* Mažos reikšmės: pasirinktas įrenginys po grafiku, suvestinė virš ATT&CK matricos */
 .mini-stats { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-weak); }
 .mini-stats > div { min-width: 90px; }
 .mini-stats small { display: block; font-size: 11px; color: var(--text-dim); }
@@ -315,7 +315,7 @@ body { font: 13px/1.4 "Inter", system-ui, sans-serif; -webkit-font-smoothing: an
 .sev-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 .sev-badge i { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
 
-/* ===== Įrenginio detalės (#devices/<raktas>) ===== */
+/* Įrenginio detalės (#devices/<raktas>) */
 .dd-title { font-size: 15px; font-weight: 600; color: var(--text-strong); }
 .dd-tab { height: 24px; padding: 0 8px; border-radius: 3px; border: 0; background: none; color: var(--text-muted);
   font-size: 12.5px; font-weight: 500; cursor: pointer; }

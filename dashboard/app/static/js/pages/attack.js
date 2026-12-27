@@ -2,9 +2,9 @@
 
 import { el } from "../dom.js";
 import { state } from "../state.js";
-import { t } from "../i18n.js";
+import { I18N, t } from "../i18n.js";
 
-// Suvestinė virš matricos: pavadinimas ir reikšmė („13 / 17"), be atskirų kortelių.
+// Suvestinė virš matricos: pavadinimas ir reikšmė („13 / 17“).
 function _summaryItem(label, value, total) {
   const item = document.createElement("div");
   const l = document.createElement("small");
@@ -24,12 +24,12 @@ function _attackCell(row) {
   id.textContent = row.technique;
   const name = document.createElement("div");
   name.className = "text-[12px] leading-snug mt-0.5";
-  name.textContent = row.name;
+  name.textContent = I18N[state.lang].techniques?.[row.technique] ?? row.name;
   cell.append(id, name);
   return cell;
 }
 
-export function renderAttackCoverage() {
+export function render() {
   const data = state.attackCoverage;
   const matrix = el("attack-matrix");
   const summary = el("attack-summary");
@@ -56,11 +56,9 @@ export function renderAttackCoverage() {
     const col = document.createElement("div");
     col.className = "attack-col";
     const h = document.createElement("h4");
-    h.textContent = tactic;
+    h.textContent = I18N[state.lang].tactics?.[tactic] ?? tactic;
     col.appendChild(h);
     data.by_tactic[tactic].forEach(row => col.appendChild(_attackCell(row)));
     matrix.appendChild(col);
   });
 }
-
-export const render = renderAttackCoverage;

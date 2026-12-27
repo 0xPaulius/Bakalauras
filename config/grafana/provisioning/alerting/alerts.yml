@@ -1,7 +1,4 @@
-####################################################################
-# Grafana automatiškai sukonfigūruoti alertai
-# Tikrina saugumo įvykius realiu laiku
-####################################################################
+# Grafana įspėjimų taisyklės, veikiančios nepriklausomai nuo detektoriaus
 
 apiVersion: 1
 
@@ -12,8 +9,7 @@ groups:
     interval: 1m
     rules:
 
-      # ---- SSH brute-force atakos aptikimas ----
-      # Kaip detektoriaus taisyklė: ≥5 nesėkmės per 5 min iš to paties IP (ne visų IP suma).
+      # Kaip detektoriaus taisyklė: bent 5 nesėkmės per 5 min. iš to paties IP, o ne visų IP suma
       - uid: ssh-bruteforce-alert
         title: "SSH Brute-Force Aptiktas"
         condition: C
@@ -24,8 +20,8 @@ groups:
               to: 0
             datasourceUid: loki
             model:
-              expr: 'max(sum by (ip) (count_over_time({job="syslog"} |= "Failed password" | regexp `from\s+(?P<ip>\d+\.\d+\.\d+\.\d+)` | ip != "" [5m])))'
-              instant: true
+              expr: 'max(sum by (ip) (count_over_time({job="syslog"} |= "Failed password" | regexp `from (?P<ip>\S+) port \d+ ssh2\]?$` | ip != "" [5m])))'
+              queryType: instant
               refId: A
           - refId: C
             datasourceUid: "__expr__"
@@ -43,7 +39,7 @@ groups:
                   type: query
               refId: C
               type: classic_conditions
-        noDataState: NoData
+        noDataState: OK
         execErrState: Error
         for: 2m
         labels:
@@ -51,7 +47,6 @@ groups:
         annotations:
           summary: "SSH brute-force ataka aptikta — 5 ar daugiau nesėkmingų bandymų iš vieno IP per 5 min"
 
-      # ---- Firewall blokavimų šuolis ----
       - uid: firewall-spike-alert
         title: "Firewall Blokavimų Šuolis"
         condition: C
@@ -63,7 +58,7 @@ groups:
             datasourceUid: loki
             model:
               expr: 'sum(count_over_time({job="syslog"} |~ "DROP|REJECT|blocked" [5m]))'
-              instant: true
+              queryType: instant
               refId: A
           - refId: C
             datasourceUid: "__expr__"
@@ -81,7 +76,7 @@ groups:
                   type: query
               refId: C
               type: classic_conditions
-        noDataState: NoData
+        noDataState: OK
         execErrState: Error
         for: 1m
         labels:

@@ -1,9 +1,8 @@
 """
 Rinkinio įkėlimas į vertinimo Loki (loki-eval) su originaliomis laiko žymomis.
 
-Kiekvienas įvykis atvaizduojamas lygiai taip, kaip jį pateiktų gyvas konvejeris
-(syslog-ng šablonas + Alloy etiketės + job srautai), ir papildomai pažymimas
-`dataset` etikete, kad keli rinkiniai galėtų gyventi tame pačiame Loki.
+Eilutės, etiketės ir job srautai tokie, kokius pateiktų veikianti sistema (formatters.py), o
+`dataset` etiketė atskiria tame pačiame Loki laikomus rinkinius.
 """
 from __future__ import annotations
 
@@ -23,13 +22,6 @@ def build_streams(ds: Dataset, dataset_label: str) -> dict[tuple, list[tuple[int
     streams: dict[tuple, list[tuple[int, str]]] = defaultdict(list)
     for ev in ds.events:
         ts_ns = int(ev.ts.timestamp() * 1e9)
-        # Endpoint (Windows) įvykiai: žalia JSON eilutė su {job, host, channel} etiketėmis —
-        # lygiai kaip juos pateiktų Alloy windowsevent + gateway (ne syslog šablonas).
-        if ev.extra_labels:
-            labels = dict({"job": ev.job, "host": ev.host, "dataset": dataset_label},
-                          **ev.extra_labels)
-            streams[tuple(sorted(labels.items()))].append((ts_ns, ev.message))
-            continue
         line = render_line(ev)
         base = stream_labels(ev)
         for job in routed_jobs(ev):

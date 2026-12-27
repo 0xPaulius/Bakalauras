@@ -1,30 +1,26 @@
-####################################################################
-# Centralizuota žurnalų analizės ir anomalijų aptikimo sistema
-# mažoms organizacijoms
+# Centralizuota žurnalų analizės ir anomalijų aptikimo sistema mažoms įmonėms.
+# Diegimas aprašytas docs/diegimas.md, o recenzentams skirtos demonstracijos paslaugos – gynimas/compose.yaml.
 #
-# Stack: syslog-ng → Alloy → Loki → Grafana + Python anomaly detector
-#
-# Portai:
-#   514/TCP,UDP  - syslog priėmimas (iš tinklo įrenginių, serverių)
-#   3100         - Loki API (vidinis, Alloy → Loki)
-#   3000         - Grafana web UI
-####################################################################
+# Be profilių paleidžiama pagrindinė sistema: syslog-ng, Alloy, Loki, Grafana ir skydelis.
+# Profiliai: anomaly – detektorius, endpoints – Windows telemetrijos priėmimas,
+# eval – vertinimas su duomenų rinkiniais.
 
 services:
 
-  # ============================================================
-  # 1. SYSLOG-NG - Centrinis žurnalų kolektorius
-  #    Priima syslog žinutes per TCP/UDP iš viso tinklo
-  # ============================================================
+  # Priima syslog iš tinklo ir rašo į failus, kuriuos skaito Alloy.
   syslog-ng:
-    image: balabit/syslog-ng:4.8.3
+    image: balabit/syslog-ng:4.13.1
     container_name: syslog-ng
     restart: unless-stopped
+    # Gavęs SIGTERM, syslog-ng tvarkingai uždaro TLS ryšius, o rsyslog klientas po to praranda pirmą
+    # išsiųstą eilutę. Su SIGKILL dingsta tik tos TCP ir TLS eilutės, kurios siunčiamos pačią stabdymo
+    # akimirką. UDP eilutės paleidimo iš naujo metu dingsta su bet kuriuo signalu.
+    stop_signal: SIGKILL
     ports:
-      - "514:514/udp"     # Syslog UDP (tinklo įrenginiai, Linux rsyslog)
-      - "514:514/tcp"     # Syslog TCP (patikimesnis transportas)
-      - "1514:1514/tcp"   # Alternatyvus portas (jei 514 užimtas)
-      - "6514:6514/tcp"   # Syslog per TLS (įjungiamas conf.d/tls.conf)
+      - "514:514/udp"
+      - "514:514/tcp"
+      - "1514:1514/tcp"   # alternatyvus TCP prievadas
+      - "6514:6514/tcp"   # TLS, įjungiamas conf.d/tls.conf
     volumes:
       - ./config/syslog-ng/syslog-ng.conf:/etc/syslog-ng/syslog-ng.conf:ro
       - ./config/syslog-ng/conf.d:/etc/syslog-ng/conf.d:ro
@@ -38,17 +34,14 @@ services:
       timeout: 10s
       retries: 3
 
-  # ============================================================
-  # 2. ALLOY - Logų siuntėjas į Loki (pakeitė Promtail)
-  #    Skaito syslog-ng failus, prideda labels ir siunčia į Loki.
-  # ============================================================
+  # Skaito syslog-ng failus, priskiria etiketes ir siunčia į Loki.
   alloy:
-    image: grafana/alloy:v1.20.1
+    image: grafana/alloy:v1.23.0
     container_name: alloy
     restart: unless-stopped
     command:
       - run
-      - --server.http.listen-addr=0.0.0.0:12345   # /-/ready dashboard'o būklės patikrai
+      - --server.http.listen-addr=0.0.0.0:12345   # ne 127.0.0.1, nes /-/ready tikrina skydelis
       - --storage.path=/var/lib/alloy/data
       - /etc/alloy/config.alloy
     volumes:
@@ -61,15 +54,10 @@ services:
       - loki
       - syslog-ng
 
-  # ============================================================
-  # 2b. ALLOY GATEWAY - Galinių įrenginių (Windows) žurnalų priėmimas
-  #    Loki push API per TLS + kliento sertifikatus (mTLS) į :3500.
-  #    Atskiras profilis: be sertifikatų (tools/gen-certs.sh) nepaleidžiamas,
-  #    kad bazinis stack'as veiktų ir be endpoint'ų.
-  #    docker compose --profile endpoints up -d
-  # ============================================================
+  # Telemetrijos priėmimo mazgas: Windows agentai įvykius siunčia per mTLS. Profilis atskiras, nes
+  # mazgui reikia sertifikatų (tools/gen-certs.sh), o pagrindinė sistema veikia ir be jų.
   alloy-gateway:
-    image: grafana/alloy:v1.20.1
+    image: grafana/alloy:v1.23.0
     container_name: alloy-gateway
     restart: unless-stopped
     command:
@@ -78,10 +66,10 @@ services:
       - --storage.path=/var/lib/alloy/data
       - /etc/alloy/config.alloy
     ports:
-      - "3500:3500"       # Endpoint'ų Loki push (HTTPS, mTLS)
+      - "3500:3500"
     volumes:
       - ./config/alloy/gateway.alloy:/etc/alloy/config.alloy:ro
-      - ./certs/server:/etc/alloy/certs:ro     # clients.pem keičiamas vietoje — katalogas, ne failai
+      - ./certs/server:/etc/alloy/certs:ro
     networks:
       - lognet
     depends_on:
@@ -89,13 +77,10 @@ services:
     profiles:
       - endpoints
 
-  # ============================================================
-  # 3. LOKI - Žurnalų saugykla
-  #    Lengva, indeksuoja tik metaduomenis (labels),
-  #    pats turinys saugomas efektyviai
-  # ============================================================
+  # Žurnalų saugykla. Loki neturi autentifikacijos, todėl prievadas neatveriamas: ją pasiekia tik
+  # sistemos paslaugos.
   loki:
-    image: grafana/loki:3.4.2
+    image: grafana/loki:3.7.11
     container_name: loki
     restart: unless-stopped
     volumes:
@@ -104,28 +89,28 @@ services:
     command: -config.file=/etc/loki/local-config.yaml
     networks:
       - lognet
+    # Atvaizde nėra nei apvalkalo, nei wget, todėl /ready tikrina pats Loki.
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3100/ready || exit 1"]
+      test: ["CMD", "/usr/bin/loki", "-health", "-health.url=http://localhost:3100/ready"]
       interval: 15s
       timeout: 5s
       retries: 5
 
-  # ============================================================
-  # 4. GRAFANA - Vizualizacija ir alertai
-  #    Web dashboard, Loki data source automatiškai sukonfigūruotas
-  # ============================================================
+  # Žurnalų grafikai. Duomenų šaltinis, grafikai ir įspėjimų taisyklės įkeliami iš config/grafana.
   grafana:
-    image: grafana/grafana:11.5.10
+    image: grafana/grafana:13.4.1
     container_name: grafana
     restart: unless-stopped
     ports:
       - "3000:3000"
     environment:
       - GF_SECURITY_ADMIN_USER=admin
-      - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD}
+      - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD:?sukurkite failą .env pagal docs/diegimas.md. Demonstracija paleidžiama kataloge gynimas}
       - GF_USERS_ALLOW_SIGN_UP=false
-      - GF_ALERTING_ENABLED=true
-      - GF_UNIFIED_ALERTING_ENABLED=true
+      # Paleidžiama Grafana nesisiunčia papildinių iš interneto ir neįkelia nenaudojamų duomenų šaltinių,
+      # todėl naudoja mažiau atminties. prometheus paliktas: be jo į žurnalą rašomos migravimo klaidos.
+      - GF_PLUGINS_PREINSTALL_DISABLED=true
+      - GF_PLUGINS_DISABLE_PLUGINS=cloudwatch,elasticsearch,grafana-azure-monitor-datasource,grafana-postgresql-datasource,grafana-pyroscope-datasource,influxdb,jaeger,mssql,mysql,opentsdb,stackdriver,tempo,zipkin
     volumes:
       - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./config/grafana/dashboards:/var/lib/grafana/dashboards:ro
@@ -135,11 +120,8 @@ services:
     depends_on:
       - loki
 
-  # ============================================================
-  # 5. ANOMALY DETECTOR - Python anomalijų aptikimo modulis
-  #    Periodiškai query'ina Loki API, analizuoja logus,
-  #    siunčia alertus
-  # ============================================================
+  # Periodiškai tikrina žurnalus ir įspėjimus įrašo į /data/anomaly_history.json. Pranešimus į pokalbių
+  # kanalą siunčia tik skydelis.
   anomaly-detector:
     build:
       context: ./anomaly-detector
@@ -149,11 +131,10 @@ services:
     restart: unless-stopped
     environment:
       - LOKI_URL=http://loki:3100
-      - CHECK_INTERVAL=5           # Tikrinimo intervalas sekundėmis (demonstracijai — greiti alertai)
-      - SSH_BRUTE_THRESHOLD=5      # Max nesėkmingų SSH per langą
-      - LOG_SPIKE_MULTIPLIER=3.0   # Kiek kartų viršyti vidurkį = spike
-      - ENABLE_ML=false            # ML sluoksnis gyvai išjungtas (per daug klaidingų teigiamų)
-      - ALERT_WEBHOOK_URL=         # Telegram/Slack webhook (optional)
+      - CHECK_INTERVAL=5           # s; gamybiniu režimu 60
+      - SSH_BRUTE_THRESHOLD=5      # nesėkmingi prisijungimai iš vieno IP per 5 min.
+      - LOG_SPIKE_MULTIPLIER=3.0   # z balo slenkstis
+      - ENABLE_ML=false            # išjungtas dėl klaidingų įspėjimų, vertinamas atskirai
     volumes:
       - ./anomaly-detector:/app:ro
       - anomaly-data:/data
@@ -169,12 +150,9 @@ services:
       retries: 3
       start_period: 60s
     profiles:
-      - anomaly   # docker compose --profile anomaly up -d
+      - anomaly
 
-  # ============================================================
-  # 6. DASHBOARD - Stebėjimo pultas (vartotojo sąsaja)
-  #    Paprasta lietuviška web UI žurnalams ir įspėjimams peržiūrėti
-  # ============================================================
+  # Valdymo skydelis: REST API ir naudotojo sąsaja.
   dashboard:
     build:
       context: ./dashboard
@@ -187,20 +165,21 @@ services:
       - LOKI_URL=http://loki:3100
       - ANOMALY_DB_PATH=/data/anomaly_history.json
       - DEVICES_DB_PATH=/state/devices.json
-      - SYSLOG_HOST=syslog-ng       # Demonstracinio srauto siuntimas į kolektorių
+      - SYSLOG_HOST=syslog-ng       # demonstracinio srauto gavėjas
       - SYSLOG_PORT=514
-      - SYNTHETIC_TRAFFIC=${SYNTHETIC_TRAFFIC:-true}   # laboratorijos eksperimentams: false
-      - ALLOY_READY_URL=http://alloy:12345/-/ready   # Alloy būklės patikra
-      - HOST_INFO_DIR=/host         # Savo serverio (host) info skaitymui
-      # Autentifikacija: pirmas admin sukuriamas iš šių kintamųjų (saugoma scrypt maiša /state).
+      - DASHBOARD_API_DOCS=${DASHBOARD_API_DOCS:-false}
+      - SYNTHETIC_TRAFFIC=${SYNTHETIC_TRAFFIC:-true}   # laboratorijos bandymams: false
+      - ALLOY_READY_URL=http://alloy:12345/-/ready
+      - HOST_INFO_DIR=/host
+      # Iš DASHBOARD_ADMIN_* reikšmių sukuriamas pirmasis administratorius, jei naudotojų dar nėra.
       - DASHBOARD_ADMIN_USER=${DASHBOARD_ADMIN_USER:-admin}
-      - DASHBOARD_ADMIN_PASSWORD=${DASHBOARD_ADMIN_PASSWORD:-admin123}
+      - DASHBOARD_ADMIN_PASSWORD=${DASHBOARD_ADMIN_PASSWORD:?sukurkite failą .env pagal docs/diegimas.md. Demonstracija paleidžiama kataloge gynimas}
       - DASHBOARD_SECRET_KEY=${DASHBOARD_SECRET_KEY:-}
     volumes:
       - anomaly-data:/data:ro
-      - dashboard-state:/state      # Registruoti įrenginiai (rašoma)
-      # Savo serverio branduolio/OS versija įrenginių žemėlapiui (tik Linux host).
-      # Jei šių kelių nėra (ne-Linux host), užkomentuokite — žemėlapis veiks be jų.
+      - dashboard-state:/state      # paskyros, įrenginiai, pranešimų nustatymai, žetonų raktas
+      # Šio kompiuterio vardas ir OS versija įrenginių žemėlapiui. Ne Linux sistemoje šių failų nėra:
+      # eilutes užkomentuokite, žemėlapis veiks ir be jų.
       - /etc/hostname:/host/hostname:ro
       - /etc/os-release:/host/os-release:ro
       - /proc/version:/host/version:ro
@@ -214,14 +193,11 @@ services:
       alloy:
         condition: service_started
 
-  # ============================================================
-  # 7. LOKI-EVAL + EVALUATOR - Offline aptikimo vertinimas
-  #    Atskiras Loki su originaliomis rinkinių laiko žymomis ir
-  #    detektorius virtualiu laikrodžiu (evaluation paketas).
-  #    docker compose --profile eval run --rm evaluator <komanda>
-  # ============================================================
+  # Vertinimas su duomenų rinkiniais: atskiras Loki įrašus laiko su originaliomis laiko žymomis, o
+  # detektorius (anomaly-detector/evaluation) naudoja virtualų laikrodį.
+  #   docker compose --profile eval run --rm evaluator <komanda>
   loki-eval:
-    image: grafana/loki:3.4.2
+    image: grafana/loki:3.7.11
     container_name: loki-eval
     restart: unless-stopped
     volumes:
@@ -231,7 +207,7 @@ services:
     networks:
       - lognet
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3100/ready || exit 1"]
+      test: ["CMD", "/usr/bin/loki", "-health", "-health.url=http://localhost:3100/ready"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -244,7 +220,7 @@ services:
       dockerfile: Dockerfile
       target: eval
     container_name: evaluator
-    user: "${EVAL_UID:-1000}:${EVAL_GID:-1000}"   # rezultatų failai priklauso host vartotojui
+    user: "${EVAL_UID:-1000}:${EVAL_GID:-1000}"   # kad rezultatų failai priklausytų jums, ne root
     environment:
       - LOKI_URL=http://loki-eval:3100
       - EVAL_RESULTS=/results
@@ -263,9 +239,6 @@ services:
     profiles:
       - eval
 
-# ============================================================
-# TINKLAI IR VOLUMES
-# ============================================================
 networks:
   lognet:
     driver: bridge

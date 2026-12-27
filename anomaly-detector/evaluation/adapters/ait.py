@@ -3,15 +3,13 @@ AIT Log Data Set v2.0 adapteris (Landauer et al., 2022; CC BY-NC-SA 4.0).
 
 Struktūra (scenarijaus kataloge):
   dataset.yaml                      — pavadinimas, start, end
-  gather/<host>/logs/<failas>       — žali žurnalai
-  labels/<host>/logs/<failas>       — JSON eilutės {"line": N, "labels": [...]} į žalią failą
-  gather/attacker_0/logs/attacks.log — atakos žingsnių tvarkaraštis (UTC)
+  gather/<host>/logs/<failas>       — neapdoroti žurnalai
+  labels/<host>/logs/<failas>       — JSON eilutės {"line": N, "labels": [...]}, N — žurnalo eilutės numeris
 
-Žymės (labels) remiasi eilutės numeriu žaliame faile, todėl žymimos tos eilutės,
-kurių (host, kelias, numeris) yra žymių faile. AIT serveriai veikia UTC.
+Syslog eilutėse nėra metų ir zonos: metai imami iš dataset.yaml, AIT serveriai veikia UTC laiku.
 
-Apribojimas: žali syslog failai neturi facility/severity, todėl severity = "info"
-(error-rate taisyklė AIT rinkinyje neįvertinama — tik laboratorijos duomenyse).
+Apribojimas: neapdoroti syslog failai neturi facility/severity, todėl severity = "info"
+(klaidų dalies tikrinimas AIT rinkinyje neįvertinamas — tik laboratorijos duomenyse).
 """
 from __future__ import annotations
 
@@ -25,15 +23,15 @@ from ..schema import AttackInterval, Dataset, Event
 
 UTC = datetime.timezone.utc
 
-# Žurnalų šaltiniai, kuriuos vertiname (atitinka tai, ką maža org. siųstų per syslog).
+# Šaltiniai, kuriuos maža organizacija siųstų per syslog.
 DEFAULT_SOURCES = [
     "*/logs/auth.log*",
     "*/logs/syslog*",
     "*/logs/apache2/*access.log*",
 ]
-# dnsmasq numatytai neįtraukiamas: dnsteal eksfiltracija žymima per visą scenarijų
-# (nuo pirmos eilutės iki dnsteal_stop), todėl beveik kiekvienas 5 min langas būtų
-# „ataka" ir langų metrikos prarastų prasmę. Įjungiama per --sources.
+# dnsmasq įtraukiamas tik per --sources (`fetch ait` jo neatsiunčia): dnsteal eksfiltracija pažymėta nuo
+# pirmos eilutės iki dnsteal_stop, todėl beveik kiekvienas 5 min langas būtų „ataka“ ir langų metrikos
+# prarastų prasmę.
 DNSMASQ_SOURCE = "*/logs/dnsmasq.log*"
 
 _MONTHS = {m: i for i, m in enumerate(
@@ -67,10 +65,6 @@ def _load_yaml_scalar(path: Path) -> dict[str, str]:
 def _parse_iso(value: str) -> datetime.datetime:
     dt = datetime.datetime.fromisoformat(value)
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
-
-
-def _host_from_dir(name: str) -> str:
-    return name.replace("_", "-")
 
 
 def _facility_for(source_rel: str, program: str) -> str:
@@ -152,7 +146,7 @@ def load(scenario_dir: str | Path, sources: list[str] | None = None,
         rel = path.relative_to(gather).as_posix()          # <host>/logs/...
         if not any(fnmatch.fnmatch(rel, p) for p in patterns):
             continue
-        host_dir = rel.split("/", 1)[0]
+        dir_host = rel.split("/", 1)[0].replace("_", "-")  # intranet_server -> intranet-server
         is_apache = "/apache2/" in rel
         is_dnsmasq = "dnsmasq.log" in rel
         for lineno, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
@@ -164,13 +158,13 @@ def load(scenario_dir: str | Path, sources: list[str] | None = None,
                     continue
                 hh, mm, ss = (int(x) for x in m["time"].split(":"))
                 ts = datetime.datetime(year, _MONTHS[m["mon"]], int(m["day"]), hh, mm, ss, tzinfo=UTC)
-                ev = Event(ts=ts, host=_host_from_dir(host_dir), message=m["msg"],
+                ev = Event(ts=ts, host=dir_host, message=m["msg"],
                            program="dnsmasq", pid=m["pid"], facility="daemon")
             elif is_apache:
                 ts = _parse_apache(line)
                 if ts is None:
                     continue
-                ev = Event(ts=ts, host=_host_from_dir(host_dir), message=line,
+                ev = Event(ts=ts, host=dir_host, message=line,
                            program="apache2", facility="daemon")
             else:
                 parsed = _parse_syslog(line, year)
@@ -189,16 +183,3 @@ def load(scenario_dir: str | Path, sources: list[str] | None = None,
     attacks = _cluster_intervals(events, datetime.timedelta(minutes=gap_minutes))
     return Dataset(name=meta.get("name", root.name), events=events, attacks=attacks,
                    start=start, end=end)
-
-
-def attack_schedule(scenario_dir: str | Path) -> list[tuple[datetime.datetime, str]]:
-    """attacks.log žingsniai (laikas, pavadinimas) — kontekstui ir grafikams."""
-    path = Path(scenario_dir) / "gather" / "attacker_0" / "logs" / "attacks.log"
-    if not path.is_file():
-        return []
-    steps = []
-    for raw in path.read_text().splitlines():
-        stamp, _, name = raw.rpartition(" ")
-        if stamp:
-            steps.append((_parse_iso(stamp.replace(" ", "T", 1)), name))
-    return steps

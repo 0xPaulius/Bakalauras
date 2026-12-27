@@ -25,12 +25,9 @@ def line(name: str) -> str:
     return GOLDEN[name]["line"]
 
 
-def alerts_for(names: list[str], **kw):
-    det = WindowsRuleDetector(FakeLoki([line(n) for n in names]))
-    return det.check(now=T0, **kw)
+def alerts_for(names: list[str]):
+    return WindowsRuleDetector(FakeLoki([line(n) for n in names])).check(now=T0)
 
-
-# -- Parser ------------------------------------------------------------------
 
 def test_parse_eventdata_fields():
     ev = parse_event(line("4625_failed_logon"))
@@ -40,8 +37,7 @@ def test_parse_eventdata_fields():
 
 
 def test_parse_eventdata_single_quotes():
-    """Alloy v1.20.1 EventData laukus pateikia su viengubomis kabutėmis
-    (<Data Name='X'>), ne dvigubomis — parseris turi priimti abi formas."""
+    """Alloy lauko vardą rašo viengubose kabutėse (<Data Name='X'>), EVTX — dvigubose: tinka abi formos."""
     raw = json.dumps({
         "channel": "Security", "computer": "PC1", "event_id": 4720,
         "event_data": "<Data Name='TargetUserName'>eviluser</Data>"
@@ -63,6 +59,11 @@ def test_parse_userdata_1102():
 def test_parse_rejects_non_windows():
     assert parse_event("not json") is None
     assert parse_event(json.dumps({"foo": "bar"})) is None
+    for malformed in ("[]", '{"event_id": null}', '{"event_id": 1e999}', "[" * 100_000, '"' + "a" * 200_000 + '"'):
+        assert parse_event(malformed) is None
+    # Neteisingo tipo laukai ir pavieniai surogatai nestabdo kitų įvykių tikrinimo.
+    ev = parse_event(r'{"event_id": 4720, "computer": ["PC"], "event_data": {"a": 1}, "channel": "\ud800"}')
+    assert (ev.computer, ev.channel, ev.data) == ("['PC']", "?", {})
 
 
 def test_image_name_helper():
@@ -70,7 +71,7 @@ def test_image_name_helper():
     assert ev.image_name() == "whoami.exe"
 
 
-# -- Per-event rules: teigiami ----------------------------------------------
+# Vieno įvykio taisyklės: apie ką įspėjama
 
 def test_account_created():
     a = alerts_for(["4720_account_created"])
@@ -113,7 +114,7 @@ def test_lolbin_network_detected():
     assert a[0].source_ip == "203.0.113.7"
 
 
-# -- Per-event rules: neigiami (jokio alerto) -------------------------------
+# Vieno įvykio taisyklės: apie ką neįspėjama
 
 def test_non_admin_group_add_ignored():
     assert alerts_for(["4732_added_to_users_benign"]) == []
@@ -131,7 +132,7 @@ def test_successful_logon_ignored():
     assert alerts_for(["4624_logon_benign"]) == []
 
 
-# -- Agregacijos taisyklės ---------------------------------------------------
+# Agregacijos taisyklės
 
 def _failed_logon(ip: str, user: str) -> str:
     return json.dumps({"event_id": 4625, "channel": "Security", "computer": "WIN11-LAB",
@@ -177,7 +178,7 @@ def test_discovery_burst_below_threshold_silent():
     assert WindowsRuleDetector(FakeLoki(lines)).check(now=T0) == []
 
 
-# -- Katalogas ---------------------------------------------------------------
+# Užklausų įvykių ID ir ATT&CK katalogas
 
 def test_every_query_is_limited_to_rule_event_ids():
     loki = FakeLoki([])
@@ -210,7 +211,7 @@ def test_coverage_detected_from_seen_alert_types():
     assert detected == {"T1098", "T1110.001"}
 
 
-# -- Alloy formato įvykių kūrimas (EventData su viengubomis kabutėmis, XML ekranuotas) --------
+# Alloy formato įvykiai: EventData su viengubomis kabutėmis, specialieji XML simboliai užkoduoti (&lt;)
 
 SYSMON = "Microsoft-Windows-Sysmon/Operational"
 POWERSHELL = "Microsoft-Windows-PowerShell/Operational"
@@ -243,7 +244,7 @@ def _types(lines: list[str]) -> list[str]:
     return [a.alert_type for a in WindowsRuleDetector(FakeLoki(lines)).check(now=T0)]
 
 
-# -- Automatinės paleisties registro raktai (Sysmon 13, T1547.001) ---------------------------
+# Automatinės paleisties registro raktai (Sysmon 13, T1547.001)
 
 def test_run_key_value_set_is_reported_with_target_and_program():
     target = HKCU + CURRENT_VERSION + "\\Run\\Updater"
@@ -391,8 +392,7 @@ def test_autostart_entry_outside_the_exception_list_is_detected(image, details):
 
 
 @pytest.mark.parametrize("image, details", [
-    # Naudotojo aplanke failą bet kuriuo vardu gali padėti bet kas, todėl nei rašančios programos kelias,
-    # nei „savo failo“ įrašas nieko neįrodo: žinomų programų vietas imituojantys įrašai praneša.
+    # Naudotojo aplanke failą bet kuriuo vardu gali padėti bet kas: žinomos programos kelias nieko neįrodo.
     (TEAMS, 'C:\\Users\\jdoe\\AppData\\Local\\Microsoft\\Teams\\Update.exe --processStart "Teams.exe"'),
     ("C:\\Users\\jdoe\\AppData\\Roaming\\Spotify\\Spotify.exe",
      "C:\\Users\\jdoe\\AppData\\Roaming\\Spotify\\Spotify.exe --autostart --minimized"),
@@ -407,7 +407,7 @@ def test_program_in_a_user_writable_folder_gets_no_exception(image, details):
     assert _types([_registry_set(target, details=details, image=image)]) == ["win_autostart_registry"]
 
 
-# -- Failų parsiuntimas sistemos programomis (Sysmon 1, T1105) --------------------------------
+# Failų parsiuntimas sistemos programomis (Sysmon 1, T1105)
 
 SYS32 = "C:\\Windows\\System32\\"
 URL = "https://files.example.net/tool.exe"
@@ -443,7 +443,7 @@ def test_bitsadmin_transfer_is_reported_with_host_and_command():
     (SYS32 + "esentutl.exe", "esentutl.exe /y /s\\\\fileserver\\drop\\tool.exe /dC:\\Users\\Public\\tool.exe"),
     # \" komandos eilutėje yra tikra kabutė, ne žodžio riba: tarp dviejų tokių paslėptas -o lieka -o
     (SYS32 + "curl.exe", f'curl.exe -H a\\" -o tool.exe -H b\\" {URL}'),
-    # Windows curl „/dev/null" nepažįsta: tai failas \dev\null, jei toks aplankas sukurtas
+    # Windows curl „/dev/null“ nepažįsta: tai failas \dev\null, jei toks aplankas sukurtas
     (SYS32 + "curl.exe", f"curl.exe -s {URL} -o /dev/null"),
     (SYS32 + "expand.exe", "expand //fileserver/drop/tool.cab C:\\Users\\Public\\tool.cab"),   # UNC su / skyrikliais
     (SYS32 + "expand.exe", "expand \\\\?\\UNC\\fileserver\\drop\\tool.cab C:\\Users\\Public\\tool.cab"),
@@ -492,9 +492,9 @@ def test_hostile_curl_command_line_does_not_stall_the_cycle():
     lines = [_process(SYS32 + "curl.exe", "curl.exe " + hostile)
              for hostile in ("--output" + "=" * 16000, "-" + "o" * 16000 + " nul", "-s" * 8000,
                              "-s " * 5000, '"' + "a " * 8000, '-o"' * 5000, "/a:" * 5000 + "\\\\")]
-    started = time.perf_counter()
+    started = time.process_time()
     WindowsRuleDetector(FakeLoki(lines * 10)).check(now=T0)
-    assert time.perf_counter() - started < 0.5
+    assert time.process_time() - started < 0.5
 
 
 def test_renamed_download_tool_is_recognised_by_its_original_file_name():
@@ -504,7 +504,7 @@ def test_renamed_download_tool_is_recognised_by_its_original_file_name():
     assert "curl.exe" in a[0].description and "svc.exe" in a[0].description
 
 
-# -- PowerShell parsiuntimas (4104, T1059.001 + T1105) ----------------------------------------
+# PowerShell parsiuntimas (4104, T1059.001 ir T1105)
 
 def test_powershell_download_alert_describes_the_script_not_a_finished_download():
     # 4104 įrašo scenarijaus tekstą, ne tinklo veiklą: komandos paminėjimas dar nėra atsisiuntimas.
@@ -542,10 +542,10 @@ def test_iwr_as_part_of_another_name_is_not_a_download(script):
     assert _types([_scriptblock(script)]) == []
 
 
-# -- Žodis „hidden" PowerShell scenarijuje (4104, T1059.001) ------------------------------------
+# Žodis „hidden“ PowerShell scenarijuje (4104, T1059.001)
 
 # Windows NetAdapter modulio sugeneruotas kodas: 4104 jį įrašo, kai PowerShell seanse paleidžiama
-# Test-NetConnection ar Get-NetAdapter (laboratorijos VM, 2026-11-20, du klaidingi įspėjimai).
+# Test-NetConnection ar Get-NetAdapter.
 NETADAPTER_GENERATED = """\
     [Parameter(ParameterSetName='ByName')]
     [Parameter(ParameterSetName='ByInstanceID')]
@@ -562,7 +562,7 @@ NETADAPTER_GENERATED = """\
     NETADAPTER_GENERATED,
     "Get-NetAdapter -IncludeHidden | Format-Table Name, Status",
     "$unhidden = $items | Where-Object { -not $_.IsHidden }",
-    # Failo vardas, ne paslėptas langas (du laboratorijos atakų rinkinio blokai).
+    # Failo vardas, ne paslėptas langas.
     "Register-ScheduledTask -Xml (Get-Content C:\\AtomicRedTeam\\T1053_05_SCTASK_HIDDEN_ATTRIB.xml | Out-String)",
     "Get-Content C:\\Temp\\hidden_files.txt",
 ])
@@ -583,7 +583,7 @@ def test_hidden_as_a_separate_word_stays_suspicious_powershell(script):
     assert _types([_scriptblock(script)]) == ["win_suspicious_powershell"]
 
 
-# -- Paskyros pervadinimas (Security 4781, T1098) ---------------------------------------------
+# Paskyros pervadinimas (Security 4781, T1098)
 
 def test_account_rename_is_reported_with_old_and_new_name():
     line = _win(4781, "Security", OldTargetUserName="Administrator", NewTargetUserName="HaHa_5624",
@@ -606,7 +606,7 @@ def test_other_account_changes_are_not_reported_as_rename():
     assert _types([changed]) == []
 
 
-# -- Tankūs registro įvykiai ir 5000 eilučių riba ------------------------------------------------
+# Tankūs registro įvykiai ir 5000 eilučių riba
 
 def _registry_noise(n: int) -> list[str]:
     # Kai kurios Sysmon konfigūracijos registruoja visus registro rašymus (OTRF: ~48 tūkst. įvykių).
@@ -616,14 +616,12 @@ def _registry_noise(n: int) -> list[str]:
 
 def test_dense_registry_telemetry_does_not_crowd_out_other_rules():
     encoded = _scriptblock("powershell -enc SQBFAFgA")
-    alerts = WindowsRuleDetector(FakeLoki(_registry_noise(6000) + [encoded])).check(now=T0)
-    assert [a.alert_type for a in alerts] == ["win_suspicious_powershell"]
+    assert _types(_registry_noise(6000) + [encoded]) == ["win_suspicious_powershell"]
 
 
 def test_run_key_change_is_found_among_dense_registry_telemetry():
     run_key = _registry_set(HKCU + CURRENT_VERSION + "\\Run\\Updater")
-    alerts = WindowsRuleDetector(FakeLoki(_registry_noise(6000) + [run_key])).check(now=T0)
-    assert [a.alert_type for a in alerts] == ["win_autostart_registry"]
+    assert _types(_registry_noise(6000) + [run_key]) == ["win_autostart_registry"]
 
 
 @pytest.mark.parametrize("target", [
@@ -634,20 +632,16 @@ def test_run_key_change_is_found_among_dense_registry_telemetry():
     "hklm\\software\\wow6432node\\microsoft\\windows\\currentversion\\run\\lowercase",
 ])
 def test_registry_query_filter_lets_every_documented_location_through(target):
-    assert [a.alert_type for a in WindowsRuleDetector(FakeLoki([_registry_set(target)])).check(now=T0)] \
-        == ["win_autostart_registry"]
+    assert _types([_registry_set(target)]) == ["win_autostart_registry"]
 
 
 def test_startup_folder_redirect_passes_the_registry_query_filter():
     target = HKCU + CURRENT_VERSION + "\\Explorer\\User Shell Folders\\Startup"
-    line = _registry_set(target, details="C:\\Users\\Public\\x\\")
-    assert [a.alert_type for a in WindowsRuleDetector(FakeLoki([line])).check(now=T0)] \
-        == ["win_autostart_registry"]
+    assert _types([_registry_set(target, details="C:\\Users\\Public\\x\\")]) == ["win_autostart_registry"]
 
 
 def test_registry_line_filter_runs_after_the_event_id_stage():
-    # Išmatuota su tikru Loki (OTRF, 121 penkių min. langas): tas pats filtras prieš event_id sąlygą
-    # tikrina kiekvieną lango eilutę ir užklausa trunka vid. 1,07 s, po jos — 41 ms; eilutės tos pačios.
+    # Prieš event_id sąlygą filtras tikrintų kiekvieną lango eilutę ir užklausa truktų daug ilgiau.
     loki = FakeLoki([])
     WindowsRuleDetector(loki).check(now=T0)
     filtered = [q for q in loki.queries if "|~" in q]
@@ -657,8 +651,7 @@ def test_registry_line_filter_runs_after_the_event_id_stage():
 
 @pytest.mark.parametrize("line_filter", ["(?<!x)Run", "Run(?=x)", "(Run)\\1", "Run(?!x)", "(?>Run)x", "Run++", "Run\\Z"])
 def test_fake_loki_refuses_a_line_filter_that_real_loki_cannot_run(line_filter):
-    # Loki naudoja RE2 sintaksę (be „lookaround“ ir atgalinių nuorodų): toks filtras tikroje sistemoje
-    # reikštų užklausos klaidą ir tylų taisyklės neveikimą, o Python `re` jį priimtų.
+    # Tikras Loki tokį filtrą atmestų ir taisyklė tyliai neveiktų, o Python `re` jį priima.
     query = '{job="windows"} | json event_id="event_id" | event_id=~"13" |~ `%s`' % line_filter
     with pytest.raises(ValueError):
         FakeLoki([]).query_range(query)

@@ -1,10 +1,8 @@
 """
 Autentifikacijos maršrutai.
 
-Vartotojai saugomi scrypt maišomis (UserStore, /state/users.json). Prisijungus
-išduodamas HMAC parašu pasirašytas tokenas su galiojimo laiku ir role; kiti
-maršrutai jį tikrina per `verify_token` (dependencies.py). Nesėkmingi bandymai
-ribojami (login throttling).
+Prisijungus išduodamas HMAC parašu pasirašytas žetonas su galiojimo laiku ir role. Kiti
+maršrutai jį tikrina per `require_auth` (dependencies.py). Nesėkmingi bandymai ribojami.
 
 Autorius: Paulius Turauskas
 """
@@ -32,10 +30,12 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 TOKEN_TTL_SECONDS = int(os.getenv("DASHBOARD_TOKEN_TTL", "28800"))  # 8 val.
 _MAX_FAILURES = int(os.getenv("LOGIN_MAX_FAILURES", "5"))
 _LOCKOUT_SECONDS = int(os.getenv("LOGIN_LOCKOUT_SECONDS", "300"))
+_KEY_BYTES = 32
 
 _store: UserStore | None = None
-# Nesėkmingi bandymai: kliento IP -> (skaičius, pirmo bandymo laikas). Raktas — tik IP:
-# kitaip keičiant vartotojo vardą riba nesuveiktų, o kiekvienas bandymas vykdo lėtą scrypt.
+# Nesėkmingi bandymai: kliento IP -> (skaičius, pirmo bandymo laikas). Raktas yra tik IP, nes kitaip
+# keičiant naudotojo vardą riba nesuveiktų. Sėkmingas prisijungimas skaičiaus nenunulina, kad savo
+# paskyrą turintis naudotojas negalėtų be ribos spėlioti kito naudotojo slaptažodžio.
 _failures: dict[str, tuple[int, float]] = {}
 
 
@@ -47,20 +47,20 @@ def get_user_store() -> UserStore:
 
 
 def _secret() -> bytes:
-    """Tokenų parašo raktas: iš DASHBOARD_SECRET_KEY arba sugeneruotas į /state/secret.key."""
+    """Žetonų parašo raktas: iš DASHBOARD_SECRET_KEY arba sugeneruotas į /state/secret.key."""
     env = os.getenv("DASHBOARD_SECRET_KEY")
     if env:
         return env.encode()
     path = Path(os.getenv("SECRET_KEY_PATH", "/state/secret.key"))
-    if path.exists():
-        return path.read_bytes()
-    key = secrets.token_bytes(32)
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(key)
-        os.chmod(path, 0o600)
-    except OSError as exc:  # pragma: no cover
-        logger.warning("Nepavyko išsaugoti tokenų rakto (%s) — naudojamas laikinas", exc)
+    if path.exists() and len(key := path.read_bytes()) >= _KEY_BYTES:
+        return key
+    # Rakto dar nėra arba jo įrašymas nutrūko: su tuščiu raktu žetoną galėtų pasirašyti bet kas.
+    key = secrets.token_bytes(_KEY_BYTES)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(key)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
     return key
 
 
@@ -73,7 +73,7 @@ def _unb64(text: str) -> bytes:
 
 
 def issue_token(username: str, role: str, ttl: int = TOKEN_TTL_SECONDS) -> str:
-    """Pasirašytas tokenas: base64(payload).base64(hmac-sha256)."""
+    """Pasirašytas žetonas: base64(payload).base64(hmac-sha256)."""
     payload = _b64(json.dumps({"u": username, "r": role, "exp": int(time.time()) + ttl}).encode())
     sig = hmac.new(_secret(), payload.encode(), hashlib.sha256).digest()
     return f"{payload}.{_b64(sig)}"
@@ -89,7 +89,7 @@ def verify_token(token: str) -> dict | None:
         if not hmac.compare_digest(_unb64(sig), expected):
             return None
         claims = json.loads(_unb64(payload))
-    except (ValueError, json.JSONDecodeError):
+    except ValueError:
         return None
     if not isinstance(claims, dict) or claims.get("exp", 0) < time.time():
         return None
@@ -97,12 +97,16 @@ def verify_token(token: str) -> dict | None:
 
 
 def verify_session(token: str) -> dict | None:
-    """verify_token + vartotojas vis dar egzistuoja ir turi tą pačią rolę (ištrintas ar
-    pažemintas vartotojas su dar galiojančiu tokenu atmetamas)."""
+    """verify_token + naudotojas vis dar egzistuoja ir turi tą pačią rolę (ištrintas ar
+    pažemintas naudotojas su dar galiojančiu žetonu atmetamas)."""
     claims = verify_token(token)
-    if claims is None or get_user_store().role(str(claims.get("u", ""))) != claims.get("r"):
-        return None
-    return claims
+    return claims if claims and session_active(claims) else None
+
+
+def session_active(claims: dict) -> bool:
+    """Pakartotinė jau patikrintos sesijos patikra, įskaitant atviras SSE jungtis."""
+    return (claims["exp"] > time.time()
+            and get_user_store().role(claims["u"]) == claims["r"])
 
 
 def _check_throttle(key: str) -> None:
@@ -134,9 +138,9 @@ class LoginResponse(BaseModel):
 
 @router.post("/login", response_model=LoginResponse)
 async def login(body: LoginRequest, request: Request) -> LoginResponse:
-    """Prisijungimas: tikrina kredencialus, riboja nesėkmingus bandymus, išduoda tokeną."""
+    """Prisijungimas: tikrina kredencialus, riboja nesėkmingus bandymus, išduoda žetoną."""
     if not body.username or not body.password:
-        raise HTTPException(status_code=400, detail="Vartotojo vardas ir slaptažodis privalomi")
+        raise HTTPException(status_code=400, detail="Naudotojo vardas ir slaptažodis privalomi")
 
     key = request.client.host if request.client else "?"
     _check_throttle(key)
@@ -144,14 +148,13 @@ async def login(body: LoginRequest, request: Request) -> LoginResponse:
     role = get_user_store().verify(body.username, body.password)
     if role is None:
         _record_failure(key)
-        raise HTTPException(status_code=401, detail="Neteisingas vartotojo vardas arba slaptažodis")
+        raise HTTPException(status_code=401, detail="Neteisingas naudotojo vardas arba slaptažodis")
 
-    _failures.pop(key, None)
     return LoginResponse(token=issue_token(body.username, role), username=body.username,
                          role=role, expires_in=TOKEN_TTL_SECONDS)
 
 
 @router.post("/logout")
 async def logout() -> dict[str, str]:
-    """Atsijungimas (tokenas ištrinamas kliento pusėje; serveris jų nesaugo)."""
+    """Atsijungimas (žetonas ištrinamas kliento pusėje; serveris jų nesaugo)."""
     return {"detail": "Sėkmingai atsijungta"}

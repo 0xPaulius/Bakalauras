@@ -48,18 +48,15 @@ def get_notifier(request: Request):
 
 
 def require_auth(authorization: str | None = Header(default=None)) -> dict:
-    """
-    Tikrina `Authorization: Bearer <token>` antraštę ir grąžina tokeno claims.
-    Naudojama API maršrutuose, kuriems reikia prisijungimo.
-    """
+    """Tikrina `Authorization: Bearer <token>` antraštę ir grąžina žetono duomenis (claims)."""
     if not authorization:
-        raise HTTPException(status_code=401, detail="Reikalingas prisijungimo tokenas")
+        raise HTTPException(status_code=401, detail="Reikalingas sesijos žetonas")
     token = authorization.strip()
     if token.lower().startswith("bearer "):
         token = token[7:].strip()
     claims = verify_session(token)
     if claims is None:
-        raise HTTPException(status_code=401, detail="Neteisingas arba pasibaigęs tokenas")
+        raise HTTPException(status_code=401, detail="Neteisingas arba nebegaliojantis sesijos žetonas")
     return claims
 
 

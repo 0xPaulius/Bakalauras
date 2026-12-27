@@ -7,7 +7,7 @@ export function token(name) {
 }
 
 // Temos spalvos grafikams yra #RRGGBB, todėl permatomumą pridedame rgba() forma.
-export function withAlpha(hex, alpha) {
+function withAlpha(hex, alpha) {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
@@ -23,8 +23,8 @@ export function themeOptions() {
   };
 }
 
-// Ašys, tinklelis ir patarimo langas — bendri visiems linijiniams grafikams.
-export function applyAxes(chart, o = themeOptions()) {
+// Ašys, tinklelis ir patarimo langas — bendri abiem grafikams.
+export function applyAxes(chart, o) {
   for (const axis of Object.values(chart.options.scales || {})) {
     axis.grid = { ...(axis.grid || {}), color: o.grid };
     axis.border = { ...(axis.border || {}), color: o.grid };
@@ -62,12 +62,11 @@ export function applyTheme() {
   const o = themeOptions();
   for (const { chart, restyle } of live) {
     restyle(chart, o);
-    chart.update("none");
+    chart.update();   // update("none") nepakeistų stulpelių spalvos
   }
 }
 
-// max — skalės viršus (numatyta: didžiausia reikšmė; procentams — 100).
-export function sparkline(svg, values, color, max = Math.max(...values) || 1) {
+export function sparkline(svg, values, color, max) {
   const NS = "http://www.w3.org/2000/svg";
   while (svg.firstChild) svg.removeChild(svg.firstChild);
   if (values.length < 2) return;

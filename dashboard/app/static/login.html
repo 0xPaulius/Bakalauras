@@ -8,8 +8,8 @@
 <script src="/static/js/theme-boot.js"></script>
 <link rel="stylesheet" href="/static/css/theme.css">
 <link rel="stylesheet" href="/static/fonts/fonts.css">
-<script src="/static/js/tailwind.min.js"></script>
 <script src="/static/js/tailwind.config.js"></script>
+<script src="/static/js/tailwind.min.js"></script>
 </head>
 <body class="min-h-screen flex items-center justify-center p-4">
 
@@ -18,24 +18,24 @@
 <div class="w-full max-w-sm">
   <div class="text-center mb-6">
     <div class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-accent mb-3">
-      <span class="material-symbols-outlined ms-fill text-white text-[24px]">security</span>
+      <span class="material-symbols-outlined ms-fill text-white text-[24px]" aria-hidden="true">security</span>
     </div>
     <h1 class="text-[18px] font-medium text-strong" data-i18n="title">Logų analizė</h1>
     <p class="text-muted mt-1" data-i18n="login_subtitle">Prisijunkite prie sistemos</p>
   </div>
 
   <div class="panel p-6">
-    <form id="login-form" novalidate class="space-y-4">
+    <form id="login-form" novalidate class="*:not-first:mt-4">
       <div id="error-banner" class="hidden banner is-error">
-        <span class="material-symbols-outlined ms-fill text-[17px] text-crit shrink-0">error</span>
+        <span class="material-symbols-outlined ms-fill text-[17px] text-crit shrink-0" aria-hidden="true">error</span>
         <span id="error-text"></span>
       </div>
 
       <div>
-        <label for="username" class="lbl" data-i18n="login_username">Vartotojo vardas</label>
+        <label for="username" class="lbl" data-i18n="login_username">Naudotojo vardas</label>
         <input id="username" name="username" type="text" autocomplete="username" maxlength="64"
-          class="input" placeholder="admin">
-        <p id="username-err" class="hidden mt-1 text-[12px] text-crit" data-i18n="login_err_username">Vartotojo vardas negali būti tuščias</p>
+          class="input">
+        <p id="username-err" class="hidden mt-1 text-[12px] text-crit" data-i18n="login_err_username">Naudotojo vardas negali būti tuščias</p>
       </div>
 
       <div>

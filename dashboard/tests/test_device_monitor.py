@@ -1,7 +1,6 @@
 """
-Įrenginių žemėlapio kiekiai: logs_5m / logs_1h imami instant užklausomis. query_range su
-align_queries_with_step nukerta naujausią žingsnį, todėl naujas įrenginys iki 5 min atrodytų
-neprisijungęs — o Įrenginių skiltis rodo tik prisijungusius.
+Įrenginių žemėlapio statistika: logs_5m ir logs_1h imami momentinėmis užklausomis (priežastis —
+device_monitor.py).
 """
 from __future__ import annotations
 

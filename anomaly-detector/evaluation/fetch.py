@@ -1,12 +1,14 @@
 """
 Vertinimo duomenų rinkinių atsisiuntimas.
 
-AIT-LDS v2.0: iš ~7–27 GB scenarijaus ZIP per HTTP Range ištraukiami tik reikalingi
-nariai (dataset.yaml, žymės, atakų tvarkaraštis, auth/syslog/apache žurnalai).
-Kiekvienas narys tikrinamas CRC32, o ištrauktiems failams įrašomas sha256 manifestas.
+AIT-LDS v2.0: iš scenarijaus ZIP ištraukiami tik reikalingi failai (`AIT_MEMBERS`, žr.
+remote_zip.py).
 
 OTRF Security Datasets: manifests/otrf_windows_host.csv išvardyti Windows host rinkiniai
 (technikos iš OTRF metaduomenų, žr. tools/build_otrf_manifest.py) iš fiksuotos revizijos.
+
+EVTX-ATTACK-SAMPLES (`ingest evtx`) atsisiunčiami atskirai, prieš naudojant žr. jų LICENSE:
+https://github.com/sbousseaden/EVTX-ATTACK-SAMPLES
 """
 from __future__ import annotations
 
@@ -26,7 +28,6 @@ AIT_LICENSE = "AIT-LDS v2.0 — CC BY-NC-SA 4.0 (Landauer et al., 2022, doi:10.5
 AIT_MEMBERS = [
     "dataset.yaml",
     "labels/*",
-    "gather/attacker_0/logs/attacks.log",
     "gather/*/logs/auth.log*",
     "gather/*/logs/syslog*",
     "gather/*/logs/apache2/*access.log*",
@@ -47,7 +48,7 @@ def sha256_file(path: Path) -> str:
 
 
 def write_manifest(root: Path) -> Path:
-    """sha256 kiekvienam failui — vėliau įrašomas į run.json kaip rinkinio maiša."""
+    """Įrašo kiekvieno failo sha256 į MANIFEST.sha256 (tinka `sha256sum -c`)."""
     files = sorted(p for p in root.rglob("*") if p.is_file() and p.name != "MANIFEST.sha256")
     manifest = root / "MANIFEST.sha256"
     with open(manifest, "w") as out:
@@ -57,7 +58,7 @@ def write_manifest(root: Path) -> Path:
 
 
 def dataset_hash(root: Path) -> str:
-    """Rinkinio maiša: failui — jo sha256; katalogui — sha256(MANIFEST.sha256)."""
+    """Rinkinio maiša (rašoma į meta.json ir run.json): failo sha256, katalogo — MANIFEST.sha256 failo sha256."""
     root = Path(root)
     if root.is_file():
         return sha256_file(root)
@@ -67,12 +68,12 @@ def dataset_hash(root: Path) -> str:
     return sha256_file(manifest)
 
 
-def fetch_ait(scenario: str, dest: Path, members: list[str] | None = None) -> Path:
+def fetch_ait(scenario: str, dest: Path) -> Path:
     if scenario not in AIT_SCENARIOS:
         raise ValueError(f"Nežinomas AIT scenarijus: {scenario} (galimi: {', '.join(AIT_SCENARIOS)})")
     target = Path(dest) / scenario
     remote = RemoteZip(AIT_RECORD.format(scenario=scenario))
-    wanted = sorted(remote.members(members or AIT_MEMBERS), key=lambda i: i.header_offset)
+    wanted = sorted(remote.members(AIT_MEMBERS), key=lambda i: i.header_offset)
     print(f"{scenario}: {len(wanted)} failai, {sum(i.file_size for i in wanted) / 1048576:.1f} MB")
     for info in wanted:
         out = target / info.filename
@@ -83,7 +84,7 @@ def fetch_ait(scenario: str, dest: Path, members: list[str] | None = None) -> Pa
     (target / "SOURCE.json").write_text(json.dumps({
         "url": AIT_RECORD.format(scenario=scenario),
         "license": AIT_LICENSE,
-        "members": members or AIT_MEMBERS,
+        "members": AIT_MEMBERS,
     }, indent=2))
     print(f"Licencija: {AIT_LICENSE}")
     return target

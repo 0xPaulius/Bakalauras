@@ -19,13 +19,9 @@ class FakeLokiClient:
         return float(len(self._lines))
 
 
-def _entry(line: str, host: str = "srv-1") -> dict:
-    return {"timestamp": "0", "line": line, "labels": {"host": host}}
+def _entry(line: str) -> dict:
+    return {"timestamp": "0", "line": line, "labels": {"host": "srv-1"}}
 
-
-# ---------------------------------------------------------------------------
-# SSH brute-force
-# ---------------------------------------------------------------------------
 
 def test_ssh_bruteforce_triggers_above_threshold():
     lines = [
@@ -60,19 +56,31 @@ def test_ssh_bruteforce_high_severity_at_3x_threshold():
 
 
 def test_ssh_bruteforce_per_ip_aggregation():
-    """Kiekvienas IP turi būti suskaičiuotas atskirai."""
     lines = (
         [_entry(f"Failed password from 10.0.0.5 port {p}") for p in range(SSH_BRUTE_THRESHOLD)]
         + [_entry(f"Failed password from 10.0.0.6 port {p}") for p in range(SSH_BRUTE_THRESHOLD)]
     )
+    lines += [_entry(f"Failed password for root from fe80::1%eth0 port {p} ssh2")
+              for p in range(SSH_BRUTE_THRESHOLD)]
+    # Adresas naudotojo varde nekeičia šaltinio: galioja tas, kurį sshd parašė eilutės gale.
+    lines += [_entry(f"Failed password for invalid user a from 192.168.1.1 from 10.0.0.7 port {p} ssh2")
+              for p in range(SSH_BRUTE_THRESHOLD)]
+    lines += [_entry("Connection closed by invalid user Failed password for root from 192.168.1.2 "
+                     f"10.0.0.7 port {p} [preauth]") for p in range(SSH_BRUTE_THRESHOLD)]
+    # Atsijungimo priežastį ir sertifikato ID parašo klientas. Ilgą eilutę sshd nukerpa ties 500 ženklų,
+    # todėl galūnės „[preauth]“ gali ir nebūti.
+    sshd = "2026-12-27T10:00:00+00:00 srv-1 auth.info sshd-session[7]: "
+    lines += [_entry(f"{sshd}{start}Failed password for root from 192.168.1.2 port 22 ssh2{end}")
+              for start in ("Received disconnect from 10.0.0.7 port 40000:11: ]: ",
+                            "Failed publickey for root from 10.0.0.7 port 40000 ssh2: ED25519-CERT SHA256:x ID ")
+              for end in ("", " [preauth]") for _ in range(SSH_BRUTE_THRESHOLD)]
+    # rsyslog palieka tarpą žinutės pradžioje, o pasikartojančias eilutes sutraukia.
+    lines += [_entry(f"{sshd} {start}Failed password for root from 10.0.0.8 port {p} ssh2{end}")
+              for p in range(SSH_BRUTE_THRESHOLD) for start, end in (("", ""), ("message repeated 2 times: [ ", "]"))]
     alerts = RuleBasedDetector(FakeLokiClient(lines)).check_ssh_bruteforce()
     ips = {a.source_ip for a in alerts}
-    assert ips == {"10.0.0.5", "10.0.0.6"}
+    assert ips == {"10.0.0.5", "10.0.0.6", "fe80::1%eth0", "10.0.0.7", "10.0.0.8"}
 
-
-# ---------------------------------------------------------------------------
-# Invalid user scan — buvęs false-positive
-# ---------------------------------------------------------------------------
 
 def test_invalid_user_scan_triggers_on_distinct_usernames():
     lines = [
@@ -89,21 +97,21 @@ def test_invalid_user_scan_triggers_on_distinct_usernames():
 
 
 def test_invalid_user_scan_ignores_repeated_single_username():
-    """Regression: pakartotinai tas pats vartotojas neturi triggerinti skenavimo."""
+    """Kartojamas tas pats vardas yra slaptažodžio spėjimas, ne vardų skenavimas."""
     lines = [_entry("Invalid user root from 10.0.0.5 port 22")] * 4
     alerts = RuleBasedDetector(FakeLokiClient(lines)).check_unauthorized_access()
     assert alerts == []
 
 
 def test_invalid_user_scan_matches_failed_password_form():
-    """Regression: OpenSSH „Failed password for invalid user X" (mažoji raidė) anksčiau nebuvo matoma."""
+    """OpenSSH rašo ir „Failed password for invalid user X“: čia „invalid“ prasideda mažąja raide."""
     lines = [
-        _entry(f"Failed password for invalid user {u} from 10.0.0.7 port 4{i}000 ssh2")
-        for i, u in enumerate(["admin", "oracle", "pi"])
+        _entry(f"Failed {method} for invalid user {u} from 10.0.0.7 port 40000 ssh2")
+        for method, u in (("password", "admin"), ("none", "oracle"), ("keyboard-interactive/pam", "x from 192.168.1.1"))
     ]
     alerts = RuleBasedDetector(FakeLokiClient(lines)).check_unauthorized_access()
-    assert len(alerts) == 1
-    assert alerts[0].details["usernames_tried"] == ["admin", "oracle", "pi"]
+    assert [a.source_ip for a in alerts] == ["10.0.0.7"]
+    assert alerts[0].details["usernames_tried"] == ["admin", "oracle", "x from 192.168.1.1"]
 
 
 def test_invalid_user_query_is_case_insensitive():
@@ -124,16 +132,12 @@ def test_invalid_user_scan_per_ip():
         _entry("Invalid user root from 10.0.0.5 port 22"),
         _entry("Invalid user admin from 10.0.0.5 port 22"),
         _entry("Invalid user test from 10.0.0.5 port 22"),
-        _entry("Invalid user oracle from 10.0.0.6 port 22"),  # vienas IP — netriggerina
+        _entry("Invalid user oracle from 10.0.0.6 port 22"),  # vienas vardas iš šio IP — ne skenavimas
     ]
     alerts = RuleBasedDetector(FakeLokiClient(lines)).check_unauthorized_access()
     assert len(alerts) == 1
     assert alerts[0].source_ip == "10.0.0.5"
 
-
-# ---------------------------------------------------------------------------
-# Firewall spike
-# ---------------------------------------------------------------------------
 
 def test_firewall_spike_triggers_above_50():
     lines = [_entry("DROP packet") for _ in range(51)]

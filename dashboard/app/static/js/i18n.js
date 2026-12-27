@@ -11,6 +11,7 @@ export const I18N = {
     reconnecting:       "Jungiamasi…",
     load_failed:        "Nepavyko gauti dalies duomenų.",
     retry:              "Bandyti dar kartą",
+    logout:             "Atsijungti",
     close:              "Uždaryti",
     legend_avg:         "Vidurkis",
     legend_max:         "Daugiausia",
@@ -42,7 +43,6 @@ export const I18N = {
     key_events:         "Naujausi įspėjimai",
     view_all:           "Peržiūrėti anomalijas",
     network_activity:   "Žurnalų srautas",
-    last_24h:           "Paskutinės 24 valandos",
     range_1h:           "Paskutinė valanda",
     range_6h:           "Paskutinės 6 valandos",
     range_12h:          "Paskutinės 12 valandų",
@@ -62,15 +62,15 @@ export const I18N = {
     no_events:          "Įvykių nėra",
     th_name:            "Pavadinimas",
     th_os:              "OS",
-    th_ip:              "IP / Hostname",
+    th_ip:              "IP adresas / įrenginio vardas",
     th_actions:         "Veiksmai",
     dev_add_btn:        "Pridėti demonstracinį įrenginį",
     dev_connect_btn:    "Prijungti kompiuterį",
     dev_modal_title:    "Pridėti demonstracinį įrenginį",
     dev_name_field:     "Pavadinimas",
-    dev_name_ph:        "pvz. Biuro MacBook",
+    dev_name_ph:        "pvz., Biuro MacBook",
     dev_ip_field:       "IP adresas",
-    dev_ip_ph:          "pvz. 192.168.1.50",
+    dev_ip_ph:          "pvz., 192.168.1.50",
     dev_os_field:       "Operacinė sistema",
     dev_os_macos:       "macOS (MacBook)",
     dev_os_windows:     "Windows 11 (PC)",
@@ -116,7 +116,7 @@ export const I18N = {
     info_status_label:  "Būsena",
     info_source_label:  "Tipas",
     info_ip_label:      "IP adresas",
-    info_hostname_label:"Hostname",
+    info_hostname_label:"Įrenginio vardas",
     info_os_label:      "Operacinė sistema",
     info_version_label: "Versija / branduolys",
     info_lastseen_label:"Paskutinis logas",
@@ -150,7 +150,7 @@ export const I18N = {
     dd_cores:           "CPU branduoliai",
     dd_load:            "Apkrova (1 / 5 / 15 min)",
     dd_procs:           "Procesai",
-    dd_users:           "Prisijungę vartotojai",
+    dd_users:           "Prisijungę naudotojai",
     dd_kind: {
       login:       "Prisijungimas",
       auth_failed: "Nesėkmingas prisijungimas",
@@ -166,32 +166,32 @@ export const I18N = {
     tut_macos_steps: [
       "Savo „MacBook“ atidarykite programą „Terminal“.",
       "Įdiekite syslog-ng (per Homebrew): brew install syslog-ng",
-      "Iš administratoriaus gaukite CA sertifikatą (ca.crt) ir nukopijuokite jį: sudo mkdir -p /usr/local/etc && sudo cp ca.crt /usr/local/etc/kursinis-ca.crt",
+      "Iš administratoriaus gaukite CA sertifikatą (ca.crt) ir nukopijuokite jį: sudo mkdir -p /usr/local/etc && sudo cp ca.crt /usr/local/etc/bakalauras-ca.crt",
       "Žemiau pateiktą bloką įrašykite failo $(brew --prefix)/etc/syslog-ng/syslog-ng.conf pabaigoje. Žurnalai bus siunčiami šifruotai per TLS (6514) į {collector}.",
       "Paleiskite syslog-ng: sudo \"$(brew --prefix)/sbin/syslog-ng\". Iš naujo paleidus „Mac“, šią komandą reikia pakartoti.",
       "Po kelių minučių įrenginys pasirodys sraute.",
     ],
     tut_windows_steps: [
-      "Iš administratoriaus gaukite paketą kursinis-windows.zip ir jį išskleiskite.",
-      "Atidarykite PowerShell kaip administratorius aplanke kursinis-windows (ten, kur yra install.ps1).",
+      "Iš administratoriaus gaukite paketą bakalauras-windows.zip ir jį išskleiskite.",
+      "Atidarykite PowerShell kaip administratorius aplanke bakalauras-windows (ten, kur yra install.ps1).",
       "Paleiskite komandą (žemiau). Ji įdiegia Sysmon ir „Grafana Alloy“ agentą, kuris įvykius siunčia šifruotai į {collector}:3500.",
       "Maždaug po minutės kompiuteris savo vardu atsiras įrenginių žemėlapyje (Security, Sysmon ir PowerShell įvykiai).",
     ],
     tut_linux_steps: [
-      "Iš administratoriaus gaukite paketą kursinis-linux.tar.gz ir nukopijuokite jį į kompiuterį.",
+      "Iš administratoriaus gaukite paketą bakalauras-linux.tar.gz ir nukopijuokite jį į kompiuterį.",
       "Terminale paleiskite komandą (žemiau). setup.sh nustato rsyslog ir auditd, kurie žurnalus siunčia šifruotai (TLS) į {collector}:6514 — agento diegti nereikia.",
-      "Netrukus kompiuteris savo vardu (hostname) atsiras įrenginių žemėlapyje.",
+      "Netrukus kompiuteris savo vardu atsiras įrenginių žemėlapyje.",
     ],
-    tut_macos_code: "# $(brew --prefix)/etc/syslog-ng/syslog-ng.conf\ndestination d_collector {\n  network(\"{collector}\" transport(\"tls\") port(6514)\n    tls(ca-file(\"/usr/local/etc/kursinis-ca.crt\") peer-verify(required-trusted)));\n};\nlog { source(s_local); destination(d_collector); };",
+    tut_macos_code: "# $(brew --prefix)/etc/syslog-ng/syslog-ng.conf\ndestination d_collector {\n  network(\"{collector}\" transport(\"tls\") port(6514) flags(no-multi-line)\n    tls(ca-file(\"/usr/local/etc/bakalauras-ca.crt\") peer-verify(required-trusted)));\n};\nlog { source(s_local); destination(d_collector); };",
     tut_windows_code: "powershell -ExecutionPolicy Bypass -File install.ps1",
-    tut_linux_code:   "tar xzf kursinis-linux.tar.gz && cd kursinis-linux && sudo ./setup.sh",
+    tut_linux_code:   "tar xzf bakalauras-linux.tar.gz && cd bakalauras-linux && sudo ./setup.sh",
     messages_page:        "Pranešimų nustatymai",
-    messages_desc:        "Siųskite naujus įspėjimus į webhook kanalą (Slack, Discord, Telegram ir kt.).",
+    messages_desc:        "Siųskite įspėjimus į pokalbių kanalą, kuris priima „Slack“ formato pranešimus.",
     notify_enabled_label: "Įjungti pranešimus",
-    notify_enabled_hint:  "Aptikus naują anomaliją, ji siunčiama į webhook",
-    notify_webhook_label: "Webhook URL",
+    notify_enabled_hint:  "Skydelis siunčia naujus pasirinkto arba aukštesnio lygio įspėjimus.",
+    notify_webhook_label: "HTTP pranešimų adresas",
     notify_webhook_ph:    "https://hooks.slack.com/services/...",
-    notify_severity_label:"Minimalus sunkumas",
+    notify_severity_label:"Žemiausias pavojaus lygis",
     notify_save:          "Išsaugoti",
     notify_test:          "Siųsti testą",
     notify_saving:        "Saugoma...",
@@ -207,6 +207,37 @@ export const I18N = {
     nav_messages:       "Pranešimai",
     attack_page_title:  "MITRE ATT&CK aprėptis",
     attack_desc:        "Technika laikoma aptikta, jei įspėjimų istorijoje yra bent vienas su ja susietas įspėjimas.",
+    tactics: {
+      "Command and Control": "Valdymas ir kontrolė",
+      "Credential Access": "Prieiga prie prisijungimo duomenų",
+      "Defense Evasion": "Apsaugos priemonių apėjimas",
+      "Discovery": "Aplinkos tyrinėjimas",
+      "Execution": "Vykdymas",
+      "Exfiltration": "Duomenų išgabenimas",
+      "Lateral Movement": "Judėjimas tinkle",
+      "Persistence": "Įsitvirtinimas",
+      "Privilege Escalation": "Teisių išplėtimas",
+    },
+    techniques: {
+      "T1110.001": "Slaptažodžių spėjimas",
+      "T1110.003": "Vieno slaptažodžio bandymas keliose paskyrose",
+      "T1110": "Slaptažodžių perrinkimas",
+      "T1046": "Tinklo paslaugų tyrinėjimas",
+      "T1087.001": "Vietinių paskyrų tyrinėjimas",
+      "T1033": "Sistemos savininko ar naudotojo tyrinėjimas",
+      "T1136.001": "Vietinės paskyros sukūrimas",
+      "T1098": "Paskyros keitimas",
+      "T1547.001": "Paleisties registro raktai ir aplankas",
+      "T1070.001": "Windows įvykių žurnalų išvalymas",
+      "T1059.001": "PowerShell",
+      "T1105": "Įrankių parsiuntimas",
+      "T1548.003": "Teisių išplėtimas per sudo ir jo podėlį",
+      "T1059.004": "Unix komandų interpretatorius",
+      "T1021.001": "Nuotolinis darbalaukis (RDP)",
+      "T1048": "Duomenų išgabenimas kitu protokolu",
+      "T1053.005": "Suplanuota užduotis",
+      "T1003.001": "Prisijungimo duomenų išgavimas iš LSASS atminties",
+    },
     attack_total:       "Technikų rinkinyje",
     attack_with_rule:   "Padengta taisyklėmis",
     attack_detected:    "Aptikta",
@@ -235,23 +266,59 @@ export const I18N = {
     logs_subtitle:      "Iki 200 naujausių įrašų per 24 val.",
     logs_empty:         "Logų nėra",
     logs_refresh:       "Atnaujinti",
-    // Prisijungimo puslapis (login.html)
     login_page_title:   "Prisijungimas — Logų analizė",
     login_subtitle:     "Prisijunkite prie sistemos",
-    login_username:     "Vartotojo vardas",
+    login_username:     "Naudotojo vardas",
     login_password:     "Slaptažodis",
     login_show:         "Rodyti",
     login_hide:         "Slėpti",
     login_submit:       "Prisijungti",
     login_signing_in:   "Jungiamasi...",
     login_footer:       "VU ISKS bakalauro darbas",
-    login_err_username: "Vartotojo vardas negali būti tuščias",
+    login_err_username: "Naudotojo vardas negali būti tuščias",
     login_err_password: "Slaptažodis negali būti tuščias",
-    login_err_invalid:  "Neteisingas vartotojo vardas arba slaptažodis",
+    login_err_invalid:  "Neteisingas naudotojo vardas arba slaptažodis",
     login_err_required: "Užpildykite visus laukus",
     login_err_throttled: s => (s ? `Per daug nesėkmingų bandymų. Bandykite dar kartą po ${s} s.` : "Per daug nesėkmingų bandymų. Bandykite dar kartą vėliau."),
     login_err_server:   "Serveris grąžino klaidą. Pabandykite prisijungti vėliau.",
     login_err_network:  "Nepavyko prisijungti prie serverio. Patikrinkite tinklo ryšį ir bandykite dar kartą.",
+    detail_labels: {
+      failed_attempts: "Nesėkmingi bandymai",
+      window_minutes: "Laikotarpis (min.)",
+      threshold: "Slenkstis",
+      target_hosts: "Tiksliniai įrenginiai",
+      usernames_tried: "Išbandyti naudotojų vardai",
+      unique_username_count: "Skirtingų vardų skaičius",
+      attempt_count: "Bandymai",
+      blocked_count: "Užblokuoti ryšiai",
+      current_count: "Dabartinis įrašų skaičius",
+      baseline_mean: "Ankstesnių reikšmių vidurkis",
+      baseline_std: "Standartinis nuokrypis",
+      z_score: "z balas",
+      multiplier_threshold: "z balo slenkstis",
+      error_count: "Klaidų skaičius",
+      total_count: "Iš viso įrašų",
+      error_rate: "Klaidų dalis",
+      attempts: "Bandymai",
+      users: "Naudotojai",
+      event_id: "Įvykio kodas",
+      key: "Įvykio raktas",
+      distinct_users: "Skirtingų naudotojų skaičius",
+      process_count: "Procesų skaičius",
+      processes: "Procesai",
+      acct: "Paskyra",
+      account: "Paskyra",
+      command: "Komanda",
+      commands: "Komandos",
+      baseline_window_hours: "Ankstesnių reikšmių laikotarpis (val.)",
+      anomaly_score: "Anomalijos balas",
+      features: "Požymiai",
+      training_samples: "Mokymo imties dydis",
+      log_count: "Įrašų skaičius",
+      unique_programs: "Skirtingų programų skaičius",
+      unique_ips: "Skirtingų IP adresų skaičius",
+      avg_msg_length: "Vidutinis pranešimo ilgis",
+    },
     methods: {
       rule:        "Taisyklė",
       statistical: "Statistinis",
@@ -266,6 +333,7 @@ export const I18N = {
     reconnecting:       "Reconnecting…",
     load_failed:        "Some data could not be loaded.",
     retry:              "Retry",
+    logout:             "Sign out",
     close:              "Close",
     legend_avg:         "Avg",
     legend_max:         "Max",
@@ -297,7 +365,6 @@ export const I18N = {
     key_events:         "Recent alerts",
     view_all:           "View anomalies",
     network_activity:   "Log volume",
-    last_24h:           "Last 24 hours",
     range_1h:           "Last hour",
     range_6h:           "Last 6 hours",
     range_12h:          "Last 12 hours",
@@ -421,29 +488,29 @@ export const I18N = {
     tut_macos_steps: [
       "On your MacBook, open the \"Terminal\" app.",
       "Install syslog-ng (via Homebrew): brew install syslog-ng",
-      "Get the CA certificate (ca.crt) from your admin and copy it: sudo mkdir -p /usr/local/etc && sudo cp ca.crt /usr/local/etc/kursinis-ca.crt",
+      "Get the CA certificate (ca.crt) from your admin and copy it: sudo mkdir -p /usr/local/etc && sudo cp ca.crt /usr/local/etc/bakalauras-ca.crt",
       "Add the block below to the end of $(brew --prefix)/etc/syslog-ng/syslog-ng.conf. Logs are sent encrypted over TLS (6514) to {collector}.",
       "Start syslog-ng: sudo \"$(brew --prefix)/sbin/syslog-ng\". After the Mac restarts, run this command again.",
       "Within a few minutes the device will appear in the traffic.",
     ],
     tut_windows_steps: [
-      "Get the kursinis-windows.zip package from your admin and unzip it.",
-      "Open PowerShell as administrator in the kursinis-windows folder (the one with install.ps1).",
+      "Get the bakalauras-windows.zip package from your admin and unzip it.",
+      "Open PowerShell as administrator in the bakalauras-windows folder (the one with install.ps1).",
       "Run the command below. It installs Sysmon and the Grafana Alloy agent, which sends events encrypted to {collector}:3500.",
       "Within about a minute the PC appears on the device map under its own computer name (Security, Sysmon and PowerShell events).",
     ],
     tut_linux_steps: [
-      "Get the kursinis-linux.tar.gz package from your admin and copy it to the computer.",
+      "Get the bakalauras-linux.tar.gz package from your admin and copy it to the computer.",
       "In a terminal, run the command below. setup.sh configures rsyslog and auditd to send logs encrypted (TLS) to {collector}:6514; no agent is installed.",
       "Shortly after, the computer appears on the device map under its own hostname.",
     ],
-    tut_macos_code: "# $(brew --prefix)/etc/syslog-ng/syslog-ng.conf\ndestination d_collector {\n  network(\"{collector}\" transport(\"tls\") port(6514)\n    tls(ca-file(\"/usr/local/etc/kursinis-ca.crt\") peer-verify(required-trusted)));\n};\nlog { source(s_local); destination(d_collector); };",
+    tut_macos_code: "# $(brew --prefix)/etc/syslog-ng/syslog-ng.conf\ndestination d_collector {\n  network(\"{collector}\" transport(\"tls\") port(6514) flags(no-multi-line)\n    tls(ca-file(\"/usr/local/etc/bakalauras-ca.crt\") peer-verify(required-trusted)));\n};\nlog { source(s_local); destination(d_collector); };",
     tut_windows_code: "powershell -ExecutionPolicy Bypass -File install.ps1",
-    tut_linux_code:   "tar xzf kursinis-linux.tar.gz && cd kursinis-linux && sudo ./setup.sh",
+    tut_linux_code:   "tar xzf bakalauras-linux.tar.gz && cd bakalauras-linux && sudo ./setup.sh",
     messages_page:        "Notification settings",
-    messages_desc:        "Send new alerts to a webhook channel (Slack, Discord, Telegram, etc.).",
+    messages_desc:        "Send alerts to a channel that accepts Slack-compatible messages.",
     notify_enabled_label: "Enable notifications",
-    notify_enabled_hint:  "When a new anomaly is detected, send it to the webhook",
+    notify_enabled_hint:  "The dashboard sends new alerts at or above the selected severity.",
     notify_webhook_label: "Webhook URL",
     notify_webhook_ph:    "https://hooks.slack.com/services/...",
     notify_severity_label:"Minimum severity",
@@ -586,7 +653,7 @@ export const I18N = {
       statistical: "Statistical",
       ml:          "Machine learning",
     },
-    // Serverio tekstai ateina lietuviškai (serverText, serviceLabel): sveikatos juosta ir API klaidos.
+    // Serverio tekstai ateina lietuviškai (serverText, serviceLabel): sistemos būklė ir API klaidos.
     service_labels: {
       loki:               "Log storage (Loki)",
       "syslog-ng":        "Log collection (syslog-ng)",
@@ -608,13 +675,33 @@ export const I18N = {
       "Pavadinimas privalomas":                     "Name is required",
       "Pasirinkite macOS, Windows arba Linux": "Choose macOS, Windows or Linux",
       "Neteisingas IPv4 adresas":                   "Invalid IPv4 address",
-      "Neteisingas sunkumo lygis":                  "Invalid severity level",
-      "Neteisingas webhook URL (reikia http/https)": "Invalid webhook URL (http/https required)",
-      "Įjungus pranešimus, webhook URL privalomas": "A webhook URL is required when notifications are enabled",
-      "Webhook URL nenustatytas":                   "Webhook URL is not set",
+      "Netinkamas pavojaus lygis":                  "Invalid severity level",
+      "Netinkamas pranešimų adresas (naudokite HTTP arba HTTPS)": "Invalid webhook URL (http/https required)",
+      "Įjungę pranešimus nurodykite jų adresą": "A webhook URL is required when notifications are enabled",
+      "Pranešimų adresas nenurodytas":                   "Webhook URL is not set",
       "Reikalingos administratoriaus teisės":       "Administrator rights required",
+      "Nepavyko išsaugoti pakeitimo":               "The change could not be saved",
     },
     detail_labels: {
+      attempts: "Attempts",
+      users: "Users",
+      event_id: "Event ID",
+      key: "Event key",
+      distinct_users: "Distinct users",
+      process_count: "Process count",
+      processes: "Processes",
+      acct: "Account",
+      account: "Account",
+      command: "Command",
+      commands: "Commands",
+      baseline_window_hours: "Baseline window (h)",
+      anomaly_score: "Anomaly score",
+      features: "Features",
+      training_samples: "Training samples",
+      log_count: "Log count",
+      unique_programs: "Distinct programs",
+      unique_ips: "Distinct IP addresses",
+      avg_msg_length: "Average message length",
       failed_attempts:       "Failed attempts",
       window_minutes:        "Window (min)",
       threshold:             "Threshold",
@@ -637,39 +724,38 @@ export const I18N = {
 
 export function t(key) {
   const d = I18N[state.lang];
-  return (d && d[key] !== undefined) ? d[key] : (I18N.en[key] || key);
+  return d[key] !== undefined ? d[key] : (I18N.en[key] || key);
 }
 
-// Statiniai užrašai: elementai su data-i18n, data-i18n-placeholder ir data-i18n-title.
-export function applyLabels(root = document) {
-  root.querySelectorAll("[data-i18n]").forEach(n => { n.textContent = t(n.dataset.i18n); });
-  root.querySelectorAll("[data-i18n-placeholder]").forEach(n => { n.placeholder = t(n.dataset.i18nPlaceholder); });
-  root.querySelectorAll("[data-i18n-title]").forEach(n => { n.title = t(n.dataset.i18nTitle); });
+export function applyLabels() {
+  document.querySelectorAll("[data-i18n]").forEach(n => { n.textContent = t(n.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach(n => { n.placeholder = t(n.dataset.i18nPlaceholder); });
+  document.querySelectorAll("[data-i18n-title]").forEach(n => { n.title = t(n.dataset.i18nTitle); });
 }
 
 export function alertTitle(type, fallback) {
-  return ((I18N[state.lang] || {}).alert_titles || {})[type] || fallback || type;
+  return (I18N[state.lang].alert_titles || {})[type] || fallback || type;
 }
 
 export function alertExpl(type) {
-  return ((I18N[state.lang] || {}).alert_explanations || {})[type] || "";
+  return (I18N[state.lang].alert_explanations || {})[type] || "";
 }
 
 export function alertRec(type) {
-  return ((I18N[state.lang] || {}).alert_recommendations || {})[type] || "";
+  return (I18N[state.lang].alert_recommendations || {})[type] || "";
 }
 
-// Serverio tekstai su kintama dalimi (health_checker.py, notifications.py) — EN vertimai.
+// Serverio tekstai su kintama dalimi — EN vertimai.
 const LT_UNITS = { "min": "min", "val.": "h", "d.": "d" };
 const SERVER_PATTERNS = [
   [/^Netikėtas atsakymas \((\d+)\)$/, m => `Unexpected response (${m[1]})`],
   [/^Telemetrijos negaunama — paskutinė gauta prieš (\d+) (min|val\.|d\.)$/,
    m => `No telemetry — last received ${m[1]} ${LT_UNITS[m[2]]} ago`],
   [/^Neatsako — paskutinis gyvybės signalas prieš (\d+) min$/, m => `Not responding — last heartbeat ${m[1]} min ago`],
-  [/^Nepavyko išsiųsti: ([\s\S]*)$/, m => `Failed to send: ${m[1]}`],
+  [/^Nepavyko išsiųsti bandomojo pranešimo \(([\w ]+)\)$/, m => `Could not send the test notification (${m[1]})`],
 ];
 
-// Serverio (lietuviškas) tekstas: LT rodinyje — kaip atėjo, EN — išverstas; nežinomas lieka kaip yra.
+// Serverio tekstai lietuviški. Angliškoje sąsajoje jie verčiami, o nežinomas tekstas rodomas nepakeistas.
 export function serverText(text) {
   if (state.lang !== "en" || !text) return text;
   if (Object.hasOwn(I18N.en.server_texts, text)) return I18N.en.server_texts[text];
@@ -680,21 +766,18 @@ export function serverText(text) {
   return text;
 }
 
-// Sveikatos juostos paslaugos pavadinimas: EN — pagal pastovų `name`, kitaip — serverio `label`.
 export function serviceLabel(service) {
   const labels = I18N.en.service_labels;
   return state.lang === "en" && Object.hasOwn(labels, service.name) ? labels[service.name] : service.label;
 }
 
 export function methodLabel(m) {
-  return ((I18N[state.lang] || {}).methods || {})[m] || m || "";
+  return I18N[state.lang].methods[m] || m || "";
 }
 
-// Techninės informacijos rakto pavadinimas — visada angliškai (ir LT versijoje), kad techniniai
-// laukai nebūtų pusiau išversti; nežinomiems raktams — paprastas „prettify".
 export function detailLabel(k) {
-  const m = I18N.en.detail_labels || {};
-  return m[k] || String(k).replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+  const labels = t("detail_labels");
+  return Object.hasOwn(labels, k) ? labels[k] : k;
 }
 
 export function sevLabel(s) {

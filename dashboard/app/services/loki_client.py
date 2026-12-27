@@ -1,6 +1,6 @@
 """
-Async Loki HTTP API klientas.
-Naudoja httpx.AsyncClient neblokuojantiems užklausoms.
+Asinchroninis Loki HTTP API klientas. Nepavykusi užklausa grąžina tuščią sąrašą, todėl
+skydelis veikia ir tada, kai Loki nepasiekiamas.
 """
 from __future__ import annotations
 
@@ -11,8 +11,7 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-# Nanoseconds per second
-_NS = 1_000_000_000
+_NS = 1_000_000_000   # nanosekundžių sekundėje
 
 
 def _to_ns(dt: datetime.datetime) -> int:
@@ -30,29 +29,25 @@ def ns_to_datetime(ts: str | int | None) -> datetime.datetime | None:
 
 
 class AsyncLokiClient:
-    """Async Loki HTTP klientas su graceful degradation."""
-
     def __init__(self, base_url: str, client: httpx.AsyncClient):
         self.base_url = base_url.rstrip("/")
         self._client = client
 
+    async def _result(self, path: str, params: dict, timeout: float) -> list[dict]:
+        resp = await self._client.get(f"{self.base_url}{path}", params=params, timeout=timeout)
+        resp.raise_for_status()
+        return resp.json().get("data", {}).get("result", [])
+
     async def query_range(
         self,
         query: str,
-        start: datetime.datetime | None = None,
-        end: datetime.datetime | None = None,
-        limit: int = 5000,
+        start: datetime.datetime,
+        end: datetime.datetime,
+        limit: int,
     ) -> list[dict]:
         """
-        Vykdo LogQL log query per nurodytą laiko langą.
-        Grąžina log eilučių sąrašą su timestamp, line, labels.
-        Klaidos atveju grąžina tuščią sąrašą (graceful degradation).
+        Žurnalo eilutės per nurodytą laiko langą, naujausios pirmos: [{timestamp, line, labels}, ...].
         """
-        if end is None:
-            end = datetime.datetime.now(datetime.timezone.utc)
-        if start is None:
-            start = end - datetime.timedelta(minutes=5)
-
         params = {
             "query": query,
             "start": _to_ns(start),
@@ -62,17 +57,8 @@ class AsyncLokiClient:
         }
 
         try:
-            resp = await self._client.get(
-                f"{self.base_url}/loki/api/v1/query_range",
-                params=params,
-                timeout=15.0,
-            )
-            resp.raise_for_status()
-            data = resp.json()
-
-            result = data.get("data", {}).get("result", [])
             lines: list[dict] = []
-            for stream in result:
+            for stream in await self._result("/loki/api/v1/query_range", params, timeout=15.0):
                 labels = stream.get("stream", {})
                 for entry in stream.get("values", []):
                     if isinstance(entry, (list, tuple)) and len(entry) == 2:
@@ -81,7 +67,8 @@ class AsyncLokiClient:
                             "line": entry[1],
                             "labels": labels,
                         })
-            return lines
+            # Loki rikiuoja tik kiekvieno srauto (etikečių rinkinio) eilutes atskirai.
+            return sorted(lines, key=lambda row: int(row["timestamp"]), reverse=True)
 
         except Exception as exc:
             logger.warning("Loki query_range klaida (%s): %s", query[:60], exc)
@@ -90,19 +77,11 @@ class AsyncLokiClient:
     async def query_metric(
         self,
         query: str,
-        start: datetime.datetime | None = None,
-        end: datetime.datetime | None = None,
-        step: str = "1h",
+        start: datetime.datetime,
+        end: datetime.datetime,
+        step: str,
     ) -> list[dict]:
-        """
-        Vykdo LogQL metric query (count_over_time ir pan.).
-        Grąžina matrix rezultatą: [{metric: {}, values: [[ts, val], ...]}]
-        """
-        if end is None:
-            end = datetime.datetime.now(datetime.timezone.utc)
-        if start is None:
-            start = end - datetime.timedelta(hours=24)
-
+        """LogQL metrikų užklausa (count_over_time ir pan.): [{metric: {}, values: [[ts, val], ...]}]."""
         params = {
             "query": query,
             "start": _to_ns(start),
@@ -111,14 +90,7 @@ class AsyncLokiClient:
         }
 
         try:
-            resp = await self._client.get(
-                f"{self.base_url}/loki/api/v1/query_range",
-                params=params,
-                timeout=20.0,
-            )
-            resp.raise_for_status()
-            data = resp.json()
-            return data.get("data", {}).get("result", [])
+            return await self._result("/loki/api/v1/query_range", params, timeout=20.0)
 
         except Exception as exc:
             logger.warning("Loki query_metric klaida (%s): %s", query[:60], exc)
@@ -130,27 +102,21 @@ class AsyncLokiClient:
         at: datetime.datetime | None = None,
     ) -> list[dict]:
         """
-        Vykdo LogQL metric query vienam laiko momentui (be query_range žingsnio lygiavimo).
-        Grąžina vector rezultatą: [{metric: {}, value: [ts, val]}]
+        Momentinė LogQL metrikų užklausa (be query_range žingsnio lygiavimo):
+        [{metric: {}, value: [ts, val]}].
         """
         if at is None:
             at = datetime.datetime.now(datetime.timezone.utc)
+        params = {"query": query, "time": _to_ns(at)}
 
         try:
-            resp = await self._client.get(
-                f"{self.base_url}/loki/api/v1/query",
-                params={"query": query, "time": _to_ns(at)},
-                timeout=20.0,
-            )
-            resp.raise_for_status()
-            return resp.json().get("data", {}).get("result", [])
+            return await self._result("/loki/api/v1/query", params, timeout=20.0)
 
         except Exception as exc:
             logger.warning("Loki query_instant klaida (%s): %s", query[:60], exc)
             return []
 
     async def is_ready(self) -> bool:
-        """Tikrina ar Loki yra pasiruošęs."""
         try:
             resp = await self._client.get(
                 f"{self.base_url}/ready",

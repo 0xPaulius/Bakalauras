@@ -1,16 +1,15 @@
 """
-Alertų tipų susiejimas su MITRE ATT&CK technikomis ir ATT&CK aprėpties skaičiavimas.
+Įspėjimų tipų susiejimas su MITRE ATT&CK technikomis ir ATT&CK aprėpties skaičiavimas.
 
-Vienas šaltinis (single source of truth): kiekvienas aptikimo alert_type susietas su
-viena ar keliomis technikomis. `Engine` užpildo `Alert.attack_techniques`, o dashboard
-rodo aprėptį pagal vertinimo technikų rinkinį (LAB_TECHNIQUE_SET), kuris sąmoningai
-apima ir technikas be taisyklės — kad aprėptis nebūtų „savaime 100 %".
+Vienintelis šaltinis: pagal CATALOG pildomas `Alert.attack_techniques`, o skydelis rodo
+aprėptį pagal vertinimo technikų rinkinį (LAB_TECHNIQUE_SET), kuris sąmoningai apima ir
+technikas be taisyklės, kad aprėptis nebūtų „savaime 100 %“.
 """
 from __future__ import annotations
 
 # alert_type -> ATT&CK technikų ID sąrašas
 CATALOG: dict[str, list[str]] = {
-    # Esamos (Linux/tinklo) taisyklės
+    # Syslog taisyklės
     "ssh_bruteforce": ["T1110.001"],
     "invalid_user_scan": ["T1110.001"],
     "firewall_spike": ["T1046"],
@@ -33,7 +32,7 @@ CATALOG: dict[str, list[str]] = {
     "win_download_tool": ["T1105"],
     "win_startup_persistence": ["T1547.001"],
     "win_autostart_registry": ["T1547.001"],
-    # Linux auditd taisyklės (job="linux_endpoint" arba per rsyslog job="syslog")
+    # Linux auditd taisyklės
     "linux_sudo_auth_failure": ["T1548.003"],
     "linux_account_created": ["T1136.001"],
     "linux_suspicious_execve": ["T1059.004"],
@@ -57,7 +56,7 @@ TECHNIQUES: dict[str, dict[str, str]] = {
     "T1105": {"name": "Ingress Tool Transfer", "tactic": "Command and Control"},
     "T1548.003": {"name": "Abuse Elevation Control: Sudo and Sudo Caching", "tactic": "Privilege Escalation"},
     "T1059.004": {"name": "Command and Scripting Interpreter: Unix Shell", "tactic": "Execution"},
-    # Vertinimo rinkinyje, bet (sąmoningai) be taisyklės — rodo aprėpties ribas:
+    # Vertinimo rinkinyje, bet be taisyklės
     "T1021.001": {"name": "Remote Services: RDP", "tactic": "Lateral Movement"},
     "T1048": {"name": "Exfiltration Over Alternative Protocol", "tactic": "Exfiltration"},
     "T1053.005": {"name": "Scheduled Task", "tactic": "Persistence"},
@@ -84,9 +83,8 @@ def covered_techniques() -> set[str]:
 
 def coverage(seen_alert_types: set[str] | None = None) -> dict:
     """
-    ATT&CK aprėptis pagal LAB_TECHNIQUE_SET.
-    `seen_alert_types` (neprivaloma) — alertų istorijoje realiai pasirodę tipai;
-    tada technika žymima „detected", jei ją iškėlė bent vienas matytas alert_type.
+    ATT&CK aprėptis pagal LAB_TECHNIQUE_SET. Technika žymima „detected“, jei su ja susietas
+    bent vienas iš `seen_alert_types`, t. y. įspėjimų istorijoje pasirodžiusių tipų.
     """
     rule_covered = covered_techniques()
     seen_covered: set[str] = set()

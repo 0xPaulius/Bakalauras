@@ -1,1 +1,1 @@
-"""Duomenų rinkinių adapteriai: žali žurnalai -> Event sąrašas su atakų žymėmis."""
+"""Duomenų rinkinių adapteriai: neapdoroti žurnalai -> Event sąrašas su atakų žymėmis."""

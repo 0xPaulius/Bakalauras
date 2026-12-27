@@ -1,9 +1,9 @@
 """
-Stebėjimo pultas — FastAPI pagrindinė aplikacija.
+Valdymo skydelis: pagrindinis FastAPI programos modulis.
 
 Autorius: Paulius Turauskas
 Bakalauro darbas: Centralizuota žurnalų analizės ir anomalijų
-                 aptikimo sistema mažoms organizacijoms
+                 aptikimo sistema mažoms įmonėms
 """
 from __future__ import annotations
 
@@ -17,8 +17,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.routers import (
@@ -38,7 +37,7 @@ from app.services.device_registry import DeviceRegistry
 from app.services.health_checker import HealthChecker
 from app.services.host_info import HostInfo
 from app.services.loki_client import AsyncLokiClient
-from app.services.notifier import Notifier
+from app.services.notifier import RECENT_ALERTS, Notifier
 from app.services.syslog_emitter import SyslogEmitter
 
 logging.basicConfig(
@@ -46,57 +45,60 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
 )
+# httpx kiekvieną užklausą registruoja INFO lygiu su visu adresu, o pokalbių kanalo adrese
+# būna slaptas raktas. Todėl į žurnalą patenka tik šių bibliotekų perspėjimai ir klaidos.
+for _library in ("httpx", "httpcore"):
+    logging.getLogger(_library).setLevel(logging.WARNING)
 logger = logging.getLogger("dashboard")
 
 LOKI_URL = os.getenv("LOKI_URL", "http://loki:3100")
 STATIC_DIR = Path(__file__).parent / "static"
 
-# Fonis normalaus srauto generavimo intervalas (sekundėmis)
-NORMAL_TRAFFIC_INTERVAL = int(os.getenv("NORMAL_TRAFFIC_INTERVAL", "5"))
+MAX_BODY_BYTES = 65_536   # didžiausia skydelio užklausa yra kelių šimtų baitų
+NORMAL_TRAFFIC_INTERVAL = int(os.getenv("NORMAL_TRAFFIC_INTERVAL", "5"))   # s
+NOTIFY_INTERVAL = int(os.getenv("NOTIFY_INTERVAL", "10"))   # s
 # Sintetinis demonstracinis srautas. Laboratorijos eksperimentų metu išjungiamas
 # (SYNTHETIC_TRAFFIC=false), kad emiterio šablonai neiškreiptų baseline'ų ir FPR.
 SYNTHETIC_TRAFFIC = os.getenv("SYNTHETIC_TRAFFIC", "true").strip().lower() not in {"0", "false", "no"}
 
-# Pranešimų (webhook) tikrinimo intervalas (sekundėmis)
-NOTIFY_INTERVAL = int(os.getenv("NOTIFY_INTERVAL", "10"))
-
 
 async def _normal_traffic_loop(registry: DeviceRegistry, emitter: SyslogEmitter) -> None:
-    """Periodiškai siunčia normalų srautą už kiekvieną įjungtą įrenginį."""
+    """Siunčia normalų srautą už demonstracinius (`synthetic`) įrenginius. Kiti žurnalus siunčia patys."""
     while True:
         await asyncio.sleep(NORMAL_TRAFFIC_INTERVAL)
         try:
             for device in registry.list_all():
-                # Tik sintetiniai (demonstraciniai) įrenginiai gauna generuotą srautą —
-                # realūs aptikti host'ai siunčia savo tikrus logus.
                 if device.get("enabled", True) and device.get("synthetic", True):
                     emitter.emit_normal_for_device(device, count=random.randint(1, 3))
-        except Exception as exc:  # noqa: BLE001 — fonis ciklas neturi nukristi
+        except Exception as exc:  # foninis ciklas neturi sustoti
             logger.warning("Normalaus srauto generavimo klaida: %s", exc)
 
 
 async def _notifier_loop(notifier: Notifier, alert_reader: AlertReader) -> None:
-    """Periodiškai siunčia naujus alertus į webhook (jei įjungta nustatymuose)."""
-    # Pradžioje pažymime esamus alertus „matytais" — nesiunčiame senos istorijos.
-    notifier.prime(a.id for a in alert_reader.read_recent(200))
+    """Periodiškai siunčia naujus įspėjimus į webhook (jei įjungta nustatymuose)."""
+    resumed = False
     while True:
-        await asyncio.sleep(NOTIFY_INTERVAL)
         try:
             # AlertReader grąžina naujausius pirmus — siuntimui reikia seniausių pirmų.
-            recent = list(reversed(alert_reader.read_recent(200)))
+            recent = list(reversed(alert_reader.read_recent(RECENT_ALERTS)))
+            if not resumed:
+                notifier.resume(a.id for a in recent)
+                resumed = True
             await notifier.process_new(recent)
-        except Exception as exc:  # noqa: BLE001 — fonis ciklas neturi nukristi
+        except Exception as exc:  # foninis ciklas neturi sustoti
             logger.warning("Pranešimų ciklo klaida: %s", exc)
+        await asyncio.sleep(NOTIFY_INTERVAL)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Paleidžiamas vienintelis httpx.AsyncClient visai aplikacijai
+    auth.get_user_store()   # be pirmojo administratoriaus skydelis nepaleidžiamas
     async with httpx.AsyncClient() as client:
         loki = AsyncLokiClient(base_url=LOKI_URL, client=client)
+        app.state.stream_tickets = {}
         app.state.loki = loki
         demo_mode = SYNTHETIC_TRAFFIC and os.getenv("DEMO_ON_START") == "true"
-        app.state.health_checker = HealthChecker(loki=loki, demo_mode=demo_mode)
+        app.state.health_checker = HealthChecker(loki=loki, client=client, demo_mode=demo_mode)
         app.state.alert_reader = AlertReader()
         app.state.device_registry = DeviceRegistry()
         app.state.syslog_emitter = SyslogEmitter()
@@ -142,40 +144,35 @@ async def lifespan(app: FastAPI):
     logger.info("Dashboard sustabdytas.")
 
 
+# Dokumentacija įjungiama tik vietinei plėtrai.
+ENABLE_DOCS = os.getenv("DASHBOARD_API_DOCS", "false").lower() == "true"
+
 app = FastAPI(
     title="Stebėjimo pultas",
     description="Žurnalų analizės sistemos stebėjimo pultas",
     version="1.0.0",
     lifespan=lifespan,
-    docs_url="/api/docs",
+    docs_url="/api/docs" if ENABLE_DOCS else None,
+    openapi_url="/openapi.json" if ENABLE_DOCS else None,
     redoc_url=None,
 )
 
-# CORS: dashboard ir API serveriai sutampa (same-origin), tad CORS realiai nereikalingas.
-# Paliekame siaurą sąrašą tik vietiniam dev naudojimui (8080, 127.0.0.1).
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://localhost:8080",
-        "http://127.0.0.1:8080",
-    ],
-    allow_methods=["GET", "POST", "PUT"],
-    allow_headers=["Authorization", "Content-Type"],
-)
 
-
-# Frontend'as — keli ES moduliai be versijų žymų: be šios antraštės naršyklė gali
-# po atnaujinimo sujungti senus ir naujus modulius. no-cache = kas kartą tikrinti ETag.
 @app.middleware("http")
-async def revalidate_frontend(request, call_next):
+async def limit_body_and_cache(request, call_next):
+    # Be šios ribos ir neprisijungęs siuntėjas viena didele užklausa galėtų užimti visą atmintį.
+    if ("transfer-encoding" in request.headers
+            or int(request.headers.get("content-length", 0)) > MAX_BODY_BYTES):
+        return Response(status_code=413)
     response = await call_next(request)
+    # Sąsają sudaro keli ES moduliai be versijų žymų. Be šios antraštės naršyklė po atnaujinimo galėtų
+    # kartu naudoti senus ir naujus modulius. no-cache reiškia, kad ETag tikrinamas kas kartą.
     path = request.url.path
     if path in ("/", "/login") or path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache"
     return response
 
 
-# API maršrutai
 app.include_router(auth.router)
 app.include_router(traffic.router)
 app.include_router(alerts.router)
@@ -185,7 +182,6 @@ app.include_router(stream.router)
 app.include_router(notifications.router)
 app.include_router(attack.router)
 
-# Statiniai failai
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 

@@ -1,7 +1,7 @@
 """
-Gerybinio lango (FPR) generatorius: lab/windows/benign.ps1 neturi sukelti taisyklių savo
-paties tekstu. Script Block Logging (4104) įrašo visą scenarijų kartu su komentarais,
-tad žodis komentare (pvz. „IEX") virstų klaidingai teigiamu alertu kiekvieno paleidimo metu.
+Įprastos veiklos lango (FPR) generatorius: lab/windows/benign.ps1 savo paties tekstu neturi sukelti
+įspėjimų. Script Block Logging (4104) įrašo visą scenarijų kartu su komentarais,
+tad žodis komentare (pvz., „IEX“) virstų klaidingu įspėjimu kiekvieno paleidimo metu.
 """
 from __future__ import annotations
 
@@ -30,6 +30,6 @@ def test_benign_script_text_does_not_trigger_windows_rules():
 
 
 def test_scriptblock_fixture_reaches_the_powershell_rule():
-    # Kontrolė: tas pats įvykio formatas su įtartinu tekstu alertą sukelia.
+    # Kontrolė: tas pats įvykio formatas su įtartinu tekstu įspėjimą sukelia.
     alerts = WindowsRuleDetector(FakeLoki([_scriptblock_4104("IEX (New-Object Net.WebClient)")]))
     assert [a.alert_type for a in alerts.check(now=T0)] == ["win_powershell_download"]

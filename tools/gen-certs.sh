@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
-# TLS sertifikatai kolektoriui (syslog-ng 6514, Alloy endpoint gateway 3500) ir
-# galiniams įrenginiams (mTLS kliento sertifikatai). Rezultatas — ./certs (gitignored).
+# TLS sertifikatai kolektoriui (syslog-ng 6514, telemetrijos priėmimo mazgas 3500) ir
+# prijungiamiems kompiuteriams (mTLS kliento sertifikatai). Rezultatas – ./certs (į „Git“ neįtraukiamas).
 #
 #   tools/gen-certs.sh ca                            # vieną kartą: privati CA
 #   tools/gen-certs.sh server 192.168.1.10 [...]     # kolektoriaus sertifikatas (SAN: IP/DNS)
-#   tools/gen-certs.sh client win11-lab              # vienam endpoint'ui: certs/clients/win11-lab.{crt,key}
-#   tools/gen-certs.sh bundle 192.168.1.10 [vardas]  # diegimo paketai certs/bundles/ (vardas: fleet)
+#   tools/gen-certs.sh client win11-lab              # vienam kompiuteriui: certs/clients/win11-lab.{crt,key}
+#   tools/gen-certs.sh bundle 192.168.1.10 [vardas]  # diegimo paketai certs/bundles/ (numatytasis vardas – fleet)
 #   tools/gen-certs.sh revoke laptop-07              # atšaukti kliento sertifikatą
 #
 # Serverio SAN visada apima localhost, 127.0.0.1, syslog-ng ir alloy-gateway (konteinerių vardai).
-# Laboratorijos VM pasiekia host'ą per libvirt tiltą (dažniausiai 192.168.122.1) — jį įtraukite.
+# Laboratorijos VM kolektorių pasiekia libvirt tilto adresu (dažniausiai 192.168.122.1), todėl įtraukite ir jį.
 #
-# Konteineriai mato tik certs/server/: ca.crt, collector.crt/.key ir clients.pem — šliuzo
-# priimamų kliento sertifikatų sąrašą (be CA rakto). Jį atnaujina kiekviena komanda;
-# šliuzas sąrašą perskaito tik po `docker compose restart alloy-gateway`.
+# Konteineriai mato tik certs/server/ (CA rakto ten nėra): ca.crt, collector.crt/.key ir clients.pem –
+# priėmimo mazgo priimamų kliento sertifikatų sąrašą. Jį atnaujina kiekviena komanda, bet
+# mazgas sąrašą perskaito tik po `docker compose restart alloy-gateway`.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CERTS="$ROOT/certs"
-ALLOY_VERSION=v1.20.1
+ALLOY_VERSION=v1.23.0
 SYSMON_CONFIG_COMMIT=1836897f12fbd6a0a473665ef6abc34a6b497e31   # SwiftOnSecurity/sysmon-config
 mkdir -p "$CERTS/clients"
 cd "$CERTS"
@@ -25,21 +25,29 @@ umask 077
 shopt -s nullglob
 
 require_ca() {
-  [ -f ca.crt ] && [ -f ca.key ] || { echo "Pirma: $0 ca" >&2; exit 1; }
+  [ -f ca.crt ] && [ -f ca.key ] || { echo "Pirmiausia įvykdykite: $0 ca" >&2; exit 1; }
 }
 
-sign() {  # sign <csr> <crt> <extensions>
-  openssl x509 -req -in "$1" -CA ca.crt -CAkey ca.key -CAcreateserial -days 825 -sha256 \
-    -extfile <(printf '%b' "$3") -out "$2" 2>/dev/null
-  rm -f "$1"
+issue() {  # issue <failas be plėtinio> <CN> <plėtiniai>: raktas ir sertifikatas pakeičiami tik abu kartu
+  local errors
+  if ! errors="$({
+    openssl req -newkey rsa:2048 -nodes -keyout "$1.key.new" -out "$1.csr" -subj "/CN=$2" &&
+      openssl x509 -req -in "$1.csr" -CA ca.crt -CAkey ca.key -CAcreateserial -days 825 -sha256 \
+        -extfile <(printf '%b' "$3") -out "$1.crt.new"
+  } 2>&1)"; then
+    rm -f "$1.csr" "$1.key.new" "$1.crt.new"
+    printf 'Nepavyko išduoti sertifikato „%s“:\n' "$2" >&2
+    grep -v '^[-.+*]*$' <<< "$errors" >&2   # be rakto kūrimo eigos taškų
+    exit 1
+  fi
+  rm -f "$1.csr"
+  chmod 644 "$1.crt.new"
+  mv -f "$1.key.new" "$1.key"
+  mv -f "$1.crt.new" "$1.crt"
 }
 
 issue_client() {  # issue_client <vardas>
-  openssl req -newkey rsa:2048 -nodes -keyout "clients/$1.key" -out "clients/$1.csr" \
-    -subj "/CN=$1" 2>/dev/null
-  sign "clients/$1.csr" "clients/$1.crt" \
-    "extendedKeyUsage=clientAuth\nkeyUsage=digitalSignature,keyEncipherment\n"
-  chmod 644 "clients/$1.crt"
+  issue "clients/$1" "$1" "extendedKeyUsage=clientAuth\nkeyUsage=digitalSignature,keyEncipherment\n"
 }
 
 fetch() {  # fetch <url> <failas>: atsisiunčiama vieną kartą, vėliau paketai kuriami ir be interneto
@@ -64,7 +72,7 @@ case "${1:-}" in
       echo "CA jau yra ($CERTS/ca.crt)"
     else
       openssl req -x509 -newkey rsa:4096 -sha256 -days 3650 -nodes -keyout ca.key -out ca.crt \
-        -subj "/CN=Kursinis Log Collector CA" 2>/dev/null
+        -subj "/CN=Bakalauras Log Collector CA" 2>/dev/null
       chmod 644 ca.crt
       echo "CA: $CERTS/ca.crt"
     fi
@@ -74,31 +82,30 @@ case "${1:-}" in
     shift
     san="DNS:localhost,IP:127.0.0.1,DNS:syslog-ng,DNS:alloy-gateway"
     for name in "$@"; do
-      if [[ "$name" =~ ^[0-9.]+$ || "$name" == *:* ]]; then san+=",IP:$name"; else san+=",DNS:$name"; fi
+      [[ "$name" != *:* ]] || { echo "IPv6 adresas $name nepalaikomas. Nurodykite IPv4 adresą arba DNS vardą." >&2; exit 1; }
+      if [[ "$name" =~ ^[0-9.]+$ ]]; then san+=",IP:$name"; else san+=",DNS:$name"; fi
     done
-    openssl req -newkey rsa:2048 -nodes -keyout collector.key -out collector.csr \
-      -subj "/CN=${1:-kursinis-collector}" 2>/dev/null
-    sign collector.csr collector.crt \
+    issue collector "${1:-bakalauras-collector}" \
       "subjectAltName=$san\nextendedKeyUsage=serverAuth\nkeyUsage=digitalSignature,keyEncipherment\n"
-    chmod 644 collector.crt
     echo "Kolektorius: $CERTS/collector.crt ($san)"
-    echo "Pritaikyti: docker compose restart syslog-ng alloy-gateway (gamybiniu režimu ir dashboard grafana)"
+    echo "Kad pakeitimas įsigaliotų, vykdykite: docker compose restart syslog-ng alloy-gateway (gamybiniu režimu ir dashboard grafana)"
     ;;
   client)
     require_ca
-    name="${2:?kliento vardas, pvz. win11-lab}"
+    name="${2:?nurodykite kliento vardą, pvz., win11-lab}"
+    [ ! -f "clients/$name.crt" ] || { echo "Klientas $name jau turi sertifikatą. Naujas išduodamas atšaukus senąjį: $0 revoke $name" >&2; exit 1; }
     issue_client "$name"
-    echo "Klientas: $CERTS/clients/$name.crt + .key (+ ca.crt) — nukopijuokite į endpoint'ą"
-    echo "Įtrauktas į šliuzo sąrašą: docker compose restart alloy-gateway"
+    echo "Į kompiuterį nukopijuokite $CERTS/clients/$name.crt, $CERTS/clients/$name.key ir $CERTS/ca.crt"
+    echo "Sertifikatas įtrauktas į priėmimo mazgo sąrašą. Kad pakeitimas įsigaliotų, vykdykite: docker compose restart alloy-gateway"
     ;;
   bundle)
     require_ca
-    collector="${2:?kolektoriaus IP/DNS, pvz. 192.168.1.10}"
+    collector="${2:?nurodykite kolektoriaus IP adresą arba DNS vardą, pvz., 192.168.1.10}"
     name="${3:-fleet}"
-    [ -f collector.crt ] || { echo "Pirma: $0 server $collector" >&2; exit 1; }
-    if [[ "$collector" =~ ^[0-9.]+$ || "$collector" == *:* ]]; then want="IP Address:$collector"; else want="DNS:$collector"; fi
+    [ -f collector.crt ] || { echo "Pirmiausia įvykdykite: $0 server $collector" >&2; exit 1; }
+    if [[ "$collector" =~ ^[0-9.]+$ ]]; then want="IP Address:$collector"; else want="DNS:$collector"; fi
     openssl x509 -in collector.crt -noout -ext subjectAltName | tr ',' '\n' | sed 's/^ *//' \
-      | grep -xF "$want" >/dev/null || { echo "$collector nėra kolektoriaus sertifikate: $0 server $collector [...]" >&2; exit 1; }
+      | grep -xF "$want" >/dev/null || { echo "Adreso $collector nėra kolektoriaus sertifikate. Išduokite naują: $0 server $collector [...]" >&2; exit 1; }
     [ -f "clients/$name.crt" ] || issue_client "$name"
 
     cache="bundles/cache"
@@ -113,8 +120,8 @@ case "${1:-}" in
 
     stage="$(mktemp -d)"
     trap 'rm -rf "$stage"' EXIT
-    win="$stage/kursinis-windows"
-    lin="$stage/kursinis-linux"
+    win="$stage/bakalauras-windows"
+    lin="$stage/bakalauras-linux"
     mkdir "$win" "$lin"
     (cd "$alloy" && grep ' alloy-installer-windows-amd64.exe.zip$' SHA256SUMS | sha256sum -c --quiet)
     python3 -m zipfile -e "$alloy/alloy-installer-windows-amd64.exe.zip" "$win"
@@ -137,20 +144,22 @@ case "${1:-}" in
     out=bundles
     [ "$name" = fleet ] || out="bundles/$name"
     mkdir -p "$out"
-    python3 -m zipfile -c "$out/kursinis-windows.zip" "$win"
-    tar -czf bundles/kursinis-linux.tar.gz --owner=0 --group=0 -C "$stage" kursinis-linux
-    echo "Windows: $CERTS/$out/kursinis-windows.zip (bundle-id: $bundle_id)"
-    echo "Linux:   $CERTS/bundles/kursinis-linux.tar.gz"
-    echo "Įtrauktas į šliuzo sąrašą: docker compose restart alloy-gateway"
+    python3 -m zipfile -c "$out/bakalauras-windows.zip" "$win"
+    tar -czf bundles/bakalauras-linux.tar.gz --owner=0 --group=0 -C "$stage" bakalauras-linux
+    echo "Windows: $CERTS/$out/bakalauras-windows.zip (bundle-id: $bundle_id)"
+    echo "Linux:   $CERTS/bundles/bakalauras-linux.tar.gz"
+    echo "Sertifikatas įtrauktas į priėmimo mazgo sąrašą. Kad pakeitimas įsigaliotų, vykdykite: docker compose restart alloy-gateway"
     ;;
   revoke)
-    name="${2:?kliento vardas}"
+    name="${2:?nurodykite kliento vardą}"
     [ -f "clients/$name.crt" ] || { echo "Nėra kliento sertifikato clients/$name.crt" >&2; exit 1; }
     mkdir -p clients/revoked
-    mv -f "clients/$name".* clients/revoked/
-    if [ "$name" = fleet ]; then rm -f bundles/kursinis-windows.zip; else rm -f "bundles/$name/kursinis-windows.zip"; fi
+    for f in "clients/$name.crt" "clients/$name.key"; do
+      if [ -f "$f" ]; then mv -f "$f" clients/revoked/; fi
+    done
+    if [ "$name" = fleet ]; then rm -f bundles/bakalauras-windows.zip; else rm -f "bundles/$name/bakalauras-windows.zip"; fi
     echo "Atšauktas: $name (clients/revoked/)"
-    echo "Pritaikyti: docker compose restart alloy-gateway"
+    echo "Kad pakeitimas įsigaliotų, vykdykite: docker compose restart alloy-gateway"
     ;;
   *)
     sed -n '2,16p' "$ROOT/tools/${0##*/}" | sed 's/^# \{0,1\}//'

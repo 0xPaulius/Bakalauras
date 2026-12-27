@@ -3,13 +3,12 @@ Aptikimo kokybės metrikos iš runner.py ticks.jsonl ir ingest meta.json.
 
 Vienetas — detektoriaus ciklas (tick) laiko momentu t. Tick'as yra teigiamas
 (ataka), jei lange (t - window, t] yra bent viena atakos žyma pažymėta eilutė;
-prognozė teigiama, jei tame cikle sluoksnis iškėlė bent vieną alertą (prieš cooldown).
+prognozė teigiama, jei tame cikle sluoksnis sukūrė bent vieną įspėjimą (prieš slopinimą).
 
-Kadangi gretimi tick'ai koreliuoti (persidengiantys langai), pasikliautinieji
-intervalai skaičiuojami blokiniu bootstrap (blokas = 1 val., tick'ais pagal replay'aus
-žingsnį — `tick_block`). ML sluoksnis veikia tik
-kas N-tą ciklą, todėl sluoksniai lyginami nepersidengiančiuose `window` dydžio languose
-(`layers_windowed` ir McNemar; langas teigiamas, jei teigiamas bent vienas jo tick'as).
+Gretimi tick'ai koreliuoti (jų langai persidengia), todėl pasikliautinieji intervalai
+skaičiuojami blokiniu bootstrap (blokas = 1 val.). ML sluoksnis veikia tik kas N-tą ciklą,
+todėl sluoksniai lyginami nepersidengiančiuose `window` dydžio languose
+(`layers_windowed` ir McNemar).
 """
 from __future__ import annotations
 
@@ -32,6 +31,10 @@ LAYERS: dict[str, set[str]] = {
 }
 
 
+def _ts(iso: str) -> float:
+    return datetime.datetime.fromisoformat(iso).timestamp()
+
+
 def load_ticks(path: Path) -> list[dict]:
     with open(path) as fh:
         return [json.loads(line) for line in fh if line.strip()]
@@ -41,7 +44,7 @@ def tick_truth(ticks: list[dict], attack_times: list[float], window_s: float) ->
     """True, jei (t - window, t] yra bent viena atakos eilutė."""
     truth = np.zeros(len(ticks), dtype=bool)
     for i, tick in enumerate(ticks):
-        t = datetime.datetime.fromisoformat(tick["t"]).timestamp()
+        t = _ts(tick["t"])
         lo = bisect.bisect_right(attack_times, t - window_s)
         hi = bisect.bisect_right(attack_times, t)
         truth[i] = hi > lo
@@ -54,7 +57,7 @@ def layer_predictions(ticks: list[dict], methods: set[str]) -> np.ndarray:
 
 def window_index(ticks: list[dict], window_s: float) -> np.ndarray:
     """Nepersidengiančio `window_s` lango numeris kiekvienam tick'ui."""
-    times = np.array([datetime.datetime.fromisoformat(t["t"]).timestamp() for t in ticks])
+    times = np.array([_ts(t["t"]) for t in ticks])
     if not len(times):
         return np.zeros(0, dtype=int)
     return ((times - times[0]) // window_s).astype(int)
@@ -84,14 +87,14 @@ def tick_block(ticks: list[dict], seconds: float = 3600) -> int:
     """Bootstrap bloko ilgis tick'ais: `seconds` / mediana tarp gretimų tick'ų (runner --step)."""
     if len(ticks) < 2:
         return 1
-    times = np.array([datetime.datetime.fromisoformat(t["t"]).timestamp() for t in ticks])
+    times = np.array([_ts(t["t"]) for t in ticks])
     step = float(np.median(np.diff(times)))
     return max(1, round(seconds / step)) if step > 0 else 1
 
 
 def block_bootstrap_ci(pred: np.ndarray, truth: np.ndarray, metric: str, block: int = 60,
                        n_boot: int = 1000, seed: int = 42) -> tuple[float, float]:
-    """95 % CI blokiniu bootstrap (persidengiantys langai => tick'ai nėra nepriklausomi)."""
+    """95 % pasikliautinasis intervalas blokiniu bootstrap; `block` — elementų skaičius bloke."""
     n = len(pred)
     if n == 0:
         return (0.0, 0.0)
@@ -118,11 +121,11 @@ def mcnemar(pred_a: np.ndarray, pred_b: np.ndarray, truth: np.ndarray) -> dict:
 
 def per_attack(intervals: list[dict], ticks: list[dict], window_s: float) -> list[dict]:
     """Kiekvienai atakos fazei: ar aptikta (kuris sluoksnis) ir aptikimo vėlinimas."""
-    times = [datetime.datetime.fromisoformat(t["t"]).timestamp() for t in ticks]
+    times = [_ts(t["t"]) for t in ticks]
     rows = []
     for iv in intervals:
-        start = datetime.datetime.fromisoformat(iv["start"]).timestamp()
-        end = datetime.datetime.fromisoformat(iv["end"]).timestamp() + window_s
+        start = _ts(iv["start"])
+        end = _ts(iv["end"]) + window_s
         lo, hi = bisect.bisect_left(times, start), bisect.bisect_right(times, end)
         row = {"name": iv["name"], "start": iv["start"], "end": iv["end"],
                "techniques": iv.get("techniques", [])}
@@ -135,18 +138,14 @@ def per_attack(intervals: list[dict], ticks: list[dict], window_s: float) -> lis
     return rows
 
 
-_HALF_OPEN_EPSILON_S = 1e-3  # ciklų laikai — sveikos sekundės, tad 1 ms atskiria ribą
-
-
-def _ts(iso: str) -> float:
-    return datetime.datetime.fromisoformat(iso).timestamp()
+_HALF_OPEN_EPSILON_S = 1e-3  # daug mažiau už ciklo žingsnį, tad paveikia tik ciklą, sutampantį su riba
 
 
 def _match_level(truth: str, alert_technique: str) -> str | None:
     """
-    "exact" — alertas įvardija ground truth techniką bent jau taip pat tiksliai
-    (T1110.001 alertas T1110 intervalui irgi tikslus); "partial" — alertas nurodo tik
-    tėvinę techniką (T1110 alertas T1110.003 intervalui); kitaip None.
+    "exact" — įspėjimas įvardija ground truth techniką bent jau taip pat tiksliai
+    (T1110.001 įspėjimas T1110 intervalui irgi tikslus); "partial" — įspėjimas nurodo tik
+    tėvinę techniką (T1110 įspėjimas T1110.003 intervalui); kitaip None.
     """
     if alert_technique == truth or alert_technique.startswith(truth + "."):
         return "exact"
@@ -157,21 +156,23 @@ def _match_level(truth: str, alert_technique: str) -> str | None:
 
 def _alert_identity(alert: dict) -> tuple:
     """
-    Alerto tapatybė epizodams (atitinka cooldown raktą type:ip:host:details.key).
-    Per-event taisyklių alertams (yra details.key) pridedama sukėlusio įvykio eilutė, kad
-    du skirtingi įvykiai su tuo pačiu raktu būtų du epizodai; agregacinių alertų details
-    (pvz. attempts) kinta kas ciklą, tad į tapatybę neįeina.
+    Įspėjimo tapatybė epizodams (atitinka slopinimo raktą type:ip:host:details.key).
+    Pavienių įvykių taisyklių įspėjimams (yra details.key) pridedama juos sukėlusio įvykio eilutė, kad
+    du skirtingi įvykiai su tuo pačiu raktu būtų du epizodai; agreguojančių taisyklių įspėjimų details
+    (pvz., attempts) kinta kas ciklą, tad į tapatybę neįeina.
     """
-    key = (alert.get("details") or {}).get("key")
-    sample = (alert.get("sample_lines") or [None])[0] if key is not None else None
+    details = alert.get("details") or {}
+    key = details.get("key")
+    per_event = key is not None and "attempts" not in details
+    sample = (alert.get("sample_lines") or [None])[0] if per_event else None
     return (alert.get("alert_type"), alert.get("source_ip", ""), alert.get("source_host", ""),
             None if key is None else str(key), sample)
 
 
 def alert_episodes(ticks: list[dict]) -> list[tuple[float, dict]]:
     """
-    Alertų epizodų pradžios (laikas, alertas). Detektorius kas ciklą perskaito 5 min langą,
-    tad vienas įvykis duoda tą patį raw alertą kelis ciklus iš eilės; epizodas — ištisinė
+    Įspėjimų epizodų pradžios (laikas, įspėjimas). Detektorius kas ciklą perskaito 5 min langą,
+    tad vienas įvykis duoda tą patį raw įspėjimą kelis ciklus iš eilės; epizodas — ištisinė
     ciklų seka su ta pačia tapatybe, ir jis įskaitomas tik ten, kur prasideda.
     """
     episodes: list[tuple[float, dict]] = []
@@ -207,10 +208,10 @@ def _hosts_compatible(a: str, b: str) -> bool:
 
 def _attribution_windows(intervals: list[dict], slack_s: float) -> list[tuple[float, float]]:
     """
-    Intervalo priskyrimo langas [start, end + slack]; „uodega" po end nukerpama ties kito to
-    paties host'o intervalo pradžia, kad vieno testo alertas neįskaitytų ir ankstesniojo
+    Intervalo priskyrimo langas [start, end + slack]; „uodega“ po end nukerpama ties kito to
+    paties host'o intervalo pradžia, kad vieno testo įspėjimas nebūtų įskaitytas ir ankstesniajam
     (kito host'o intervalas — pvz. lygiagreti Kali ataka — uodegos nekerpa). Nukirsta uodega
-    pusiau atvira: alertas lygiai kito intervalo pradžioje priklauso tik kitam intervalui.
+    pusiau atvira: įspėjimas lygiai kito intervalo pradžioje priklauso tik kitam intervalui.
     """
     hosts = [_norm_host(iv.get("host")) for iv in intervals]
     starts = [_ts(iv["start"]) for iv in intervals]
@@ -235,7 +236,7 @@ def _assign_episodes(intervals: list[dict], windows: list[tuple[float, float]],
                      episodes: list[tuple[float, dict]]) -> list[list[tuple[float, dict]]]:
     """
     Kiekvienas epizodas priskiriamas daugiausia VIENAM intervalui, kurio langas jį apima ir
-    kurio host'as suderinamas su alerto host'u. Persidengiant pirmenybė: tas pats (žinomas)
+    kurio host'as suderinamas su įspėjimo host'u. Persidengiant pirmenybė: tas pats (žinomas)
     host'as, tada geriausias technikos atitikimas, tada vėliausiai prasidėjęs intervalas.
     """
     hosts = [_norm_host(iv.get("host")) for iv in intervals]
@@ -282,7 +283,7 @@ def _interval_result(interval: dict, tech: str, hits: list[tuple[float, dict]]) 
     }
 
 
-def _technique_row(tech: str, tests: list[dict], rule_techniques: list[str]) -> dict:
+def _technique_row(tech: str, tests: list[dict], rule_techniques: set[str]) -> dict:
     hits = sum(t["match"] == "exact" for t in tests)
     excluded = sum(t["excluded"] is not None for t in tests)
     evaluable = len(tests) - excluded
@@ -300,16 +301,14 @@ def _technique_row(tech: str, tests: list[dict], rule_techniques: list[str]) -> 
 
 def technique_recall(intervals: list[dict], ticks: list[dict], window_s: float) -> dict:
     """
-    Per-technika aptikimas (RQ2). Vienetas — ground truth intervalas (lab: vienas atomic
-    testas arba scenarijus). Kiekvienas alerto epizodas įskaitomas tik kartą — jo pradžioje
-    (`alert_episodes`) — ir tik vienam intervalui, kurio langas [start, end + window_s] jį
-    apima (`_attribution_windows`, `_assign_episodes`: host'ų suderinamumas, persidengimai).
+    Aptikimas pagal technikas (RQ2). Vienetas — etaloninio žymėjimo intervalo (lab: vieno atomic testo
+    arba scenarijaus) ir technikos pora.
 
-    Eilutės laukai: `detected_mapped` — intervalai su tiksliai atitinkančiu alertu
-    (antraštinis skaičius); `detected_partial` — tik tėvinės technikos alertas;
+    Eilutės laukai: `detected_mapped` — intervalai su tiksliai atitinkančiu įspėjimu
+    (pagrindinis rodiklis); `detected_partial` — tik tėvinės technikos įspėjimas;
     `excluded` — nepataikyti intervalai su neįvykdytais prerekvizitais arba Defender
     aptikimu (į vardiklį neįeina); `recall` = detected_mapped / evaluable su Clopper–Pearson
-    95 % CI; `detected` — intervale buvo bet koks alertas. `rule_covered` — mikro (per
+    95 % CI; `detected` — intervale buvo bet koks įspėjimas. `rule_covered` — mikro (per
     testą) ir makro (per techniką) recall tik technikoms, kurioms yra taisyklė.
     """
     rule_techniques = attack_catalog.covered_techniques()
@@ -338,7 +337,7 @@ def technique_recall(intervals: list[dict], ticks: list[dict], window_s: float) 
 
 
 def alert_counts(ticks: list[dict]) -> dict:
-    """Alertų kiekiai prieš ir po cooldown — operatoriaus apkrovai (alert fatigue)."""
+    """Įspėjimų kiekiai prieš slopinimą ir po jo — operatoriaus apkrovai (alert fatigue) įvertinti."""
     raw: dict[str, int] = {}
     new: dict[str, int] = {}
     for tick in ticks:
@@ -349,6 +348,12 @@ def alert_counts(ticks: list[dict]) -> dict:
     return {"raw": raw, "after_cooldown": new}
 
 
+def _layer_metrics(pred: np.ndarray, truth: np.ndarray, block: int, n_boot: int) -> dict:
+    return {**confusion(pred, truth),
+            "f1_ci95": block_bootstrap_ci(pred, truth, "f1", block=block, n_boot=n_boot),
+            "fpr_ci95": block_bootstrap_ci(pred, truth, "fpr", block=block, n_boot=n_boot)}
+
+
 def score(ticks_path: Path, meta_path: Path, window_minutes: int = 5,
           bootstrap: int = 1000) -> dict:
     ticks = load_ticks(ticks_path)
@@ -357,26 +362,15 @@ def score(ticks_path: Path, meta_path: Path, window_minutes: int = 5,
     truth = tick_truth(ticks, sorted(meta["attack_event_times"]), window_s)
 
     block = tick_block(ticks)
-    layers = {}
-    preds = {}
-    for layer, methods in LAYERS.items():
-        pred = layer_predictions(ticks, methods)
-        preds[layer] = pred
-        result = confusion(pred, truth)
-        result["f1_ci95"] = block_bootstrap_ci(pred, truth, "f1", block=block, n_boot=bootstrap)
-        result["fpr_ci95"] = block_bootstrap_ci(pred, truth, "fpr", block=block, n_boot=bootstrap)
-        layers[layer] = result
+    preds = {layer: layer_predictions(ticks, methods) for layer, methods in LAYERS.items()}
+    layers = {layer: _layer_metrics(pred, truth, block, bootstrap) for layer, pred in preds.items()}
 
     idx = window_index(ticks, window_s)
     w_truth = pool(truth, idx)
     w_preds = {layer: pool(pred, idx) for layer, pred in preds.items()}
     w_block = max(1, round(3600 / window_s))
-    layers_windowed = {}
-    for layer, w_pred in w_preds.items():
-        result = confusion(w_pred, w_truth)
-        result["f1_ci95"] = block_bootstrap_ci(w_pred, w_truth, "f1", block=w_block, n_boot=bootstrap)
-        result["fpr_ci95"] = block_bootstrap_ci(w_pred, w_truth, "fpr", block=w_block, n_boot=bootstrap)
-        layers_windowed[layer] = result
+    layers_windowed = {layer: _layer_metrics(w_pred, w_truth, w_block, bootstrap)
+                       for layer, w_pred in w_preds.items()}
 
     return {
         "dataset": meta["dataset"],

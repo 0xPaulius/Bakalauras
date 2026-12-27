@@ -1,9 +1,10 @@
 """
-Autentifikacijos testai: UserStore (scrypt), tokenai, rolės, throttling ir CLI.
+Autentifikacijos testai: UserStore (scrypt), žetonai, rolės, throttling ir CLI.
 """
 from __future__ import annotations
 
 import importlib
+import os
 
 import pytest
 from fastapi import HTTPException
@@ -12,24 +13,19 @@ from app.services.user_store import UserStore
 
 
 @pytest.fixture
-def store(tmp_path, monkeypatch):
-    monkeypatch.setenv("SCRYPT_N", "1024")
+def store(tmp_path):
     return UserStore(tmp_path / "users.json")
 
 
 @pytest.fixture
 def auth(tmp_path, monkeypatch):
-    """Šviežiai perkrautas auth modulis su izoliuotu raktu ir vartotojų baze."""
-    monkeypatch.setenv("SCRYPT_N", "1024")
+    """Šviežiai perkrautas auth modulis su izoliuotu raktu ir naudotojų baze."""
     monkeypatch.setenv("DASHBOARD_SECRET_KEY", "test-secret-key")
     monkeypatch.setenv("USERS_DB_PATH", str(tmp_path / "users.json"))
     import app.routers.auth as auth_module
     importlib.reload(auth_module)
-    auth_module._failures.clear()
     return auth_module
 
-
-# -- UserStore ---------------------------------------------------------------
 
 def test_production_scrypt_strength_hashes(monkeypatch):
     """conftest sumažina SCRYPT_N; čia tikrinamas numatytasis N=2**15 (be env)."""
@@ -45,8 +41,11 @@ def test_production_scrypt_strength_hashes(monkeypatch):
 
 
 def test_user_added_by_another_process_can_log_in(store, tmp_path):
-    other = UserStore(tmp_path / "users.json")   # pvz. manage_users CLI
+    path = tmp_path / "users.json"
+    written = path.stat().st_mtime_ns
+    other = UserStore(path)   # pvz., manage_users CLI
     other.set_user("bob", "pw-bob", "viewer")
+    os.utime(path, ns=(written, written))   # du greiti įrašymai gali gauti tą pačią laiko žymą
     assert store.verify("bob", "pw-bob") == "viewer"
 
 
@@ -72,27 +71,34 @@ def test_salt_is_random_per_user(store):
 
 
 def test_bootstrap_admin_from_env(tmp_path, monkeypatch):
-    monkeypatch.setenv("SCRYPT_N", "1024")
     monkeypatch.setenv("DASHBOARD_ADMIN_USER", "root")
     monkeypatch.setenv("DASHBOARD_ADMIN_PASSWORD", "bootstrap-pw")
-    store = UserStore(tmp_path / "users.json")
+    path = tmp_path / "users.json"
+    store = UserStore(path)
     assert store.list_users() == {"root": "admin"}
     assert store.verify("root", "bootstrap-pw") == "admin"
 
+    path.write_text('{"root":')    # sugadintas failas neperrašomas, o pervadinamas
+    assert UserStore(path).list_users() == {"root": "admin"}
+    assert (tmp_path / "users.json.sugadintas").read_text() == '{"root":'
 
-def test_persistence_across_instances(tmp_path, monkeypatch):
-    monkeypatch.setenv("SCRYPT_N", "1024")
+    monkeypatch.delenv("DASHBOARD_ADMIN_PASSWORD")
+    assert UserStore(path).list_users() == {"root": "admin"}
+    with pytest.raises(RuntimeError, match="DASHBOARD_ADMIN_PASSWORD"):
+        UserStore(tmp_path / "new.json")
+
+
+def test_persistence_across_instances(tmp_path):
     path = tmp_path / "users.json"
     UserStore(path).set_user("carol", "pw", "viewer")
     assert UserStore(path).verify("carol", "pw") == "viewer"
+    assert path.stat().st_mode & 0o777 == 0o600   # maišų kiti kompiuterio naudotojai neskaito
 
 
 def test_invalid_role_rejected(store):
     with pytest.raises(ValueError):
         store.set_user("x", "pw", "superuser")
 
-
-# -- Tokens ------------------------------------------------------------------
 
 def test_token_roundtrip_carries_role(auth):
     claims = auth.verify_token(auth.issue_token("alice", "admin"))
@@ -115,19 +121,25 @@ def test_tampered_token_rejected(auth):
     assert auth.verify_token(f"{bad_payload}.{sig}") is None
 
 
-def test_token_signed_with_other_key_rejected(auth, monkeypatch):
+def test_token_signed_with_other_key_rejected(auth, monkeypatch, tmp_path):
     token = auth.issue_token("alice", "admin")
     monkeypatch.setenv("DASHBOARD_SECRET_KEY", "different-key")
     importlib.reload(auth)
     assert auth.verify_token(token) is None
+
+    # Tuščias rakto failas (nutrūkęs įrašymas) pakeičiamas nauju raktu, kurį skaito tik savininkas.
+    key = tmp_path / "secret.key"
+    key.write_bytes(b"")
+    monkeypatch.setenv("DASHBOARD_SECRET_KEY", "")
+    monkeypatch.setenv("SECRET_KEY_PATH", str(key))
+    assert auth.verify_token(auth.issue_token("alice", "admin"))["u"] == "alice"
+    assert len(key.read_bytes()) == 32 and key.stat().st_mode & 0o777 == 0o600
 
 
 def test_garbage_tokens_rejected(auth):
     for junk in ["", "no-dot", "a.b.c", "....", "x." + "y" * 10]:
         assert auth.verify_token(junk) is None
 
-
-# -- Throttling --------------------------------------------------------------
 
 def test_throttle_locks_after_max_failures(auth, monkeypatch):
     monkeypatch.setattr(auth, "_MAX_FAILURES", 3)
@@ -150,10 +162,7 @@ def test_throttle_window_resets(auth, monkeypatch):
     auth._check_throttle(key)  # neturi mesti — langas pasibaigęs
 
 
-# -- CLI ---------------------------------------------------------------------
-
-def test_cli_add_list_delete(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("SCRYPT_N", "1024")
+def test_cli_add_list_delete(tmp_path, capsys):
     from app import manage_users
     db = str(tmp_path / "users.json")
     manage_users.main(["--db", db, "add", "dave", "--role", "admin", "--password", "pw"])

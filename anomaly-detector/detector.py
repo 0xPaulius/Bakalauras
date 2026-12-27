@@ -1,29 +1,19 @@
 #!/usr/bin/env python3
 """
-Centralizuota anomalijų aptikimo sistema
-=========================================
-Periodiškai query'ina Loki API ir taiko anomalijų aptikimo metodus:
+Anomalijų detektorius: periodiškai skaito žurnalus iš Loki ir taiko tris aptikimo sluoksnius.
 
-1. Taisyklėmis pagrįstas (Rule-based):
-   - SSH brute-force aptikimas
-   - Neleistinų IP prisijungimai
-   - Nežinomų vartotojų bandymai
+  - taisyklės: SSH slaptažodžių spėjimas, bandymai prisijungti neegzistuojančių naudotojų vardais,
+    ugniasienės blokavimai (Windows ir Linux kompiuterių taisyklės: windows_rules.py, linux_rules.py);
+  - statistinis: žurnalų kiekio šuolis ir klaidų dalis;
+  - ML (Isolation Forest): kiekvieno įrenginio požymių nuokrypis; pagal numatytuosius nustatymus
+      išjungtas (ENABLE_ML).
 
-2. Statistinis (Baseline deviation):
-   - Log volume spike aptikimas
-   - Neįprastų valandų aktyvumas
-   - Error rate nukrypimai
-
-3. ML-pagrįstas (Isolation Forest):
-   - Daugiamačių požymių anomalijų aptikimas
-   - Automatinis baseline mokymasis
-
-Visi tikrinimai priima `now` — gyvame režime tai sieninis laikrodis, vertinimo
-režime (evaluation paketas) virtualus laikrodis per istorinį duomenų rinkinį.
+Visi tikrinimai priima `now`: nuolatinės stebėsenos metu tai sistemos laikrodžio laikas, o vertinant
+(evaluation paketas) — virtualiojo laikrodžio, einančio per įrašytus žurnalus, laikas.
 
 Autorius: Paulius Turauskas
 Bakalauro darbas: Centralizuota žurnalų analizės ir anomalijų
-                 aptikimo sistema mažoms organizacijoms
+                 aptikimo sistema mažoms įmonėms
 """
 
 import datetime
@@ -34,16 +24,15 @@ import signal
 import sys
 import time
 from collections import Counter, defaultdict, deque
+from collections.abc import Callable
 
 import joblib
 import numpy as np
-import requests
 from sklearn.ensemble import IsolationForest
 
 import attack_catalog
 from common import (
     ALERT_COOLDOWN_SECONDS,
-    ALERT_WEBHOOK_URL,
     ANOMALY_DB_PATH,
     BASELINE_WINDOW_HOURS,
     CHECK_INTERVAL,
@@ -60,6 +49,7 @@ from common import (
     SSH_BRUTE_THRESHOLD,
     Alert,
     LokiClient,
+    LokiError,
     Selectors,
     logger,
     utcnow,
@@ -72,15 +62,20 @@ _ERROR_MATCHER = 'severity=~"err|crit|alert|emerg|error"'
 _IP_EXTRACT = r'| regexp `(?P<ip>\d+\.\d+\.\d+\.\d+)` | ip != ""'
 
 
-# ============================================================
-# 1. TAISYKLĖMIS PAGRĮSTAS APTIKIMAS (Rule-based)
-# ============================================================
+# sshd adresą (IPv4 arba IPv6) rašo po naudotojo vardo, o vardą pasirenka besijungiantis asmuo. Varde
+# gali būti ir tekstas „from 10.0.0.1“, todėl galioja tik adresas eilutės gale. Skaitomos tik žinutės,
+# kurios prasideda nesėkmingu slaptažodžiu arba nežinomu vardu: kitų gale gali būti kliento parašytas
+# tekstas, pvz., atsijungimo priežastis arba sertifikato ID.
+_SSH_SOURCE_RE = re.compile(
+    r"(?:\S+ \S+ \S+ [^\s:]+: *)?(?:message repeated \d+ times: \[ *)?"
+    r"(?P<head>(?:Failed (?:password|none|keyboard-interactive\S*)|Invalid user) .*)"
+    r"\bfrom (?P<ip>\d+\.\d+\.\d+\.\d+|[0-9A-Fa-f]*:[0-9A-Fa-f:.]+(?:%[\w.-]+)?)"
+    r"(?: port \d+)?(?: ssh2)?\]?\s*$")
+_INVALID_USER_RE = re.compile(r"(?i)\binvalid user (.*\S)")
+
 
 class RuleBasedDetector:
-    """
-    Statinių taisyklių variklis anomalijoms aptikti.
-    Tikrina žinomus pavojingus pattern'us.
-    """
+    """Syslog įrašų (job="syslog") taisyklės."""
 
     def __init__(self, loki: LokiClient, selectors: Selectors | None = None):
         self.loki = loki
@@ -89,10 +84,7 @@ class RuleBasedDetector:
     def check_ssh_bruteforce(
         self, window_minutes: int = 5, now: datetime.datetime | None = None
     ) -> list[Alert]:
-        """
-        Aptinka SSH brute-force atakas.
-        Kriterijai: >N nesėkmingų prisijungimų per laiko langą iš to paties IP.
-        """
+        """Bent SSH_BRUTE_THRESHOLD nesėkmingų SSH prisijungimų iš to paties IP per laiko langą."""
         alerts = []
         now = now or utcnow()
         start = now - datetime.timedelta(minutes=window_minutes)
@@ -103,16 +95,14 @@ class RuleBasedDetector:
             end=now,
         )
 
-        # Skaičiuojame nesėkmes pagal IP
-        ip_pattern = re.compile(r"from\s+(\d+\.\d+\.\d+\.\d+)")
         ip_counts: Counter = Counter()
         ip_hosts: dict[str, set] = defaultdict(set)
         ip_lines: dict[str, list[str]] = defaultdict(list)
 
         for entry in lines:
-            match = ip_pattern.search(entry["line"])
+            match = _SSH_SOURCE_RE.match(entry["line"])
             if match:
-                ip = match.group(1)
+                ip = match["ip"]
                 ip_counts[ip] += 1
                 host = entry["labels"].get("host", "unknown")
                 ip_hosts[ip].add(host)
@@ -132,12 +122,12 @@ class RuleBasedDetector:
                         f"per {window_minutes} min iš IP {ip}"
                     ),
                     source_ip=ip,
-                    source_host=", ".join(ip_hosts[ip]),
+                    source_host=", ".join(sorted(ip_hosts[ip])),
                     details={
                         "failed_attempts": count,
                         "window_minutes": window_minutes,
                         "threshold": SSH_BRUTE_THRESHOLD,
-                        "target_hosts": list(ip_hosts[ip]),
+                        "target_hosts": sorted(ip_hosts[ip]),
                     },
                     sample_lines=ip_lines[ip],
                 ))
@@ -147,32 +137,30 @@ class RuleBasedDetector:
     def check_unauthorized_access(
         self, window_minutes: int = 5, now: datetime.datetime | None = None
     ) -> list[Alert]:
-        """
-        Aptinka bandymus prisijungti su neegzistuojančiais vartotojais.
-        """
+        """Bent 3 skirtingi neegzistuojančių naudotojų vardai iš to paties IP per laiko langą."""
         alerts = []
         now = now or utcnow()
         start = now - datetime.timedelta(minutes=window_minutes)
 
-        # OpenSSH rašo abi formas: „Invalid user X from IP" ir
-        # „Failed password for invalid user X from IP" — todėl raidžių dydis ignoruojamas.
+        # OpenSSH rašo abi formas: „Invalid user X from IP“ ir
+        # „Failed password for invalid user X from IP“, todėl raidžių dydis ignoruojamas.
         lines = self.loki.query_range(
             f'{self.sel.syslog} |~ "(?i)invalid user"',
             start=start,
             end=now,
         )
 
-        user_pattern = re.compile(r"(?i)invalid user\s+(\S+)\s+from\s+(\d+\.\d+\.\d+\.\d+)")
-        # Atskiriame unikalius vardus (skenavimas) nuo pakartotinių (brute-force vienam vartotojui)
+        # Skaičiuojami skirtingi vardai: kartojamas tas pats vardas yra slaptažodžio spėjimas, ne skenavimas.
         users_by_ip: dict[str, set[str]] = defaultdict(set)
         attempts_by_ip: Counter = Counter()
         lines_by_ip: dict[str, list[str]] = defaultdict(list)
 
         for entry in lines:
-            match = user_pattern.search(entry["line"])
-            if match:
-                user, ip = match.group(1), match.group(2)
-                users_by_ip[ip].add(user)
+            match = _SSH_SOURCE_RE.match(entry["line"])
+            user = match and _INVALID_USER_RE.search(match["head"])
+            if user:
+                ip = match["ip"]
+                users_by_ip[ip].add(user[1])
                 attempts_by_ip[ip] += 1
                 if len(lines_by_ip[ip]) < SAMPLE_LINE_LIMIT:
                     lines_by_ip[ip].append(entry["line"])
@@ -203,15 +191,12 @@ class RuleBasedDetector:
     def check_firewall_events(
         self, window_minutes: int = 5, now: datetime.datetime | None = None
     ) -> list[Alert]:
-        """
-        Aptinka neįprastai didelį blokuojamų paketų kiekį.
-        """
+        """Daugiau kaip 50 ugniasienės blokavimų visoje sistemoje per laiko langą."""
         alerts = []
         now = now or utcnow()
         start = now - datetime.timedelta(minutes=window_minutes)
         selector = f'{self.sel.syslog} |~ "DROP|REJECT|blocked"'
 
-        # Kiekis skaičiuojamas Loki pusėje — eilučių atsisiuntimas būtų apribotas 5000.
         blocked = int(self.loki.count(
             f"sum(count_over_time({selector} [{window_minutes}m]))", at=now))
 
@@ -227,29 +212,19 @@ class RuleBasedDetector:
                     f"{blocked} per {window_minutes} min"
                 ),
                 details={"blocked_count": blocked},
-                sample_lines=[e["line"] for e in samples[:SAMPLE_LINE_LIMIT]],
+                sample_lines=[e["line"] for e in samples],
             ))
 
         return alerts
 
 
-# ============================================================
-# 2. STATISTINIS APTIKIMAS (Baseline deviation)
-# ============================================================
-
 class StatisticalDetector:
-    """
-    Statistinis anomalijų aptikimas pagrįstas baseline'u.
-    Skaičiuoja vidurkį ir standartinį nuokrypį,
-    alertina kai reikšmė viršija N sigma.
-    """
+    """Syslog srauto kiekio nuokrypis nuo ankstesnių matavimų (baseline) ir klaidų dalis."""
 
-    def __init__(self, loki: LokiClient, selectors: Selectors | None = None, job: str = "syslog"):
+    def __init__(self, loki: LokiClient, selectors: Selectors | None = None):
         self.loki = loki
         self.sel = selectors or Selectors()
-        # Srauto šeima (syslog / windows) — RQ3 atskiriems baseline'ams.
-        self.job = job
-        # (laiko žyma, reikšmė) — baseline'as apribojamas laiku, ne ciklų skaičiumi
+        # (laiko žyma, reikšmė)
         self.baseline_history: deque[tuple[float, float]] = deque()
         self.baseline_window_hours = BASELINE_WINDOW_HOURS
         # Kiek istorijos (laiku) reikia prieš vertinant šuolį. Gretimų ciklų 5 min langai
@@ -258,7 +233,6 @@ class StatisticalDetector:
         self.baseline_warmup_hours = 1.0
 
     def _update_baseline(self, now: datetime.datetime, current_value: float):
-        """Atnaujina baseline istoriją ir išmeta senesnius nei langas įrašus."""
         self.baseline_history.append((now.timestamp(), current_value))
         cutoff = now.timestamp() - self.baseline_window_hours * 3600
         while self.baseline_history and self.baseline_history[0][0] < cutoff:
@@ -270,20 +244,15 @@ class StatisticalDetector:
     def check_log_volume_spike(
         self, window_minutes: int = 5, now: datetime.datetime | None = None
     ) -> list[Alert]:
-        """
-        Aptinka staigų logų kiekio šuolį (spike).
-        Lygina dabartinį kiekį su istoriniu vidurkiu.
-        """
+        """Dabartinis įrašų skaičius viršija ankstesnių vidurkį daugiau kaip LOG_SPIKE_MULTIPLIER sigmų."""
         alerts = []
         now = now or utcnow()
         start = now - datetime.timedelta(minutes=window_minutes)
-        stream = self.sel.stream(self.job)
+        stream = self.sel.syslog
 
-        # Kiekis skaičiuojamas Loki pusėje — eilučių atsisiuntimas būtų apribotas 5000.
         current_count = self._count(stream, window_minutes, now)
 
-        # Vertiname tik turėdami ≥5 įrašus ir bent baseline_warmup_hours istorijos (arba visą
-        # langą, jei jis trumpesnis). Baseline atnaujiname po tikrinimo, kad gate'as būtų tikslus.
+        # Jei istorijos langas trumpesnis už baseline_warmup_hours, pakanka, kad jis būtų užpildytas.
         warmup_s = min(self.baseline_warmup_hours, self.baseline_window_hours) * 3600
         span_s = now.timestamp() - self.baseline_history[0][0] if self.baseline_history else 0.0
         if len(self.baseline_history) < 5 or span_s < warmup_s:
@@ -322,19 +291,17 @@ class StatisticalDetector:
                         "multiplier_threshold": LOG_SPIKE_MULTIPLIER,
                         "baseline_window_hours": self.baseline_window_hours,
                     },
-                    sample_lines=[e["line"] for e in samples[:SAMPLE_LINE_LIMIT]],
+                    sample_lines=[e["line"] for e in samples],
                 ))
 
-        # Baseline atnaujiname po tikrinimo — current_count netraukiamas į savo paties matavimą.
+        # Atnaujinama po tikrinimo, kad current_count nebūtų lyginamas pats su savimi.
         self._update_baseline(now, current_count)
         return alerts
 
     def check_error_rate(
         self, window_minutes: int = 5, now: datetime.datetime | None = None
     ) -> list[Alert]:
-        """
-        Tikrina ar error logų proporcija neviršija normos.
-        """
+        """Daugiau kaip 30 % syslog įrašų yra klaidos (job="errors"), kai įrašų per langą daugiau kaip 10."""
         alerts = []
         now = now or utcnow()
         start = now - datetime.timedelta(minutes=window_minutes)
@@ -344,7 +311,7 @@ class StatisticalDetector:
 
         if total > 10:
             error_rate = errors / total
-            if error_rate > 0.3:  # >30% klaidų
+            if error_rate > 0.3:
                 error_lines = self.loki.query_range(
                     self.sel.errors, start=start, end=now, limit=SAMPLE_LINE_LIMIT)
                 alerts.append(Alert(
@@ -361,40 +328,29 @@ class StatisticalDetector:
                         "total_count": total,
                         "error_rate": round(error_rate, 4),
                     },
-                    sample_lines=[e["line"] for e in error_lines[:SAMPLE_LINE_LIMIT]],
+                    sample_lines=[e["line"] for e in error_lines],
                 ))
 
         return alerts
 
 
-# ============================================================
-# 3. ML APTIKIMAS (Isolation Forest)
-# ============================================================
-
 class MLDetector:
-    """
-    Machine Learning anomalijų aptikimas naudojant Isolation Forest.
-    Iš logų išgauna požymius (features) ir aptinka anomalijas.
-    """
+    """Isolation Forest pagal kiekvieno įrenginio syslog srauto požymius."""
 
     def __init__(
         self,
         loki: LokiClient,
-        contamination: float = 0.05,
         selectors: Selectors | None = None,
         state_dir: str | None = DATA_DIR,
-        job: str = "syslog",
     ):
         self.loki = loki
         self.sel = selectors or Selectors()
-        self.job = job   # srauto šeima (syslog / windows) — RQ3 variantams
         self.model = IsolationForest(
-            contamination=contamination,
+            contamination=0.05,
             random_state=42,
             n_estimators=100,
         )
         self.is_trained = False
-        # deque(maxlen=...) automatiškai išmeta seniausius įrašus — nereikia kopijuoti sąrašo.
         self.training_data: deque[list[float]] = deque(maxlen=ML_MAX_TRAINING_SAMPLES)
         self.min_training_samples = 20
         self.training_mode = ML_TRAINING_MODE
@@ -405,11 +361,9 @@ class MLDetector:
         self._load_model()
 
     def _load_model(self):
-        """Įkelia išsaugotą modelį ir treniravimo duomenis iš disko."""
         if self.training_data_path and os.path.exists(self.training_data_path):
             try:
                 loaded = joblib.load(self.training_data_path)
-                # Diske saugomas list — atkuriame į deque su tuo pačiu maxlen.
                 self.training_data = deque(loaded, maxlen=self.training_data.maxlen)
                 logger.info(f"Įkelti {len(self.training_data)} treniravimo įrašai iš disko")
             except Exception as e:
@@ -427,7 +381,6 @@ class MLDetector:
                        and len(self.training_data) >= self.training_data.maxlen)
 
     def _save_model(self):
-        """Išsaugo treniruotą modelį ir treniravimo duomenis į diską."""
         if not (self.model_path and self.training_data_path):
             return
         try:
@@ -441,21 +394,16 @@ class MLDetector:
         self, now: datetime.datetime, window_minutes: int
     ) -> dict[str, list[float]]:
         """
-        Požymių vektoriai per host, apskaičiuoti Loki metrikos užklausomis
-        (nėra 5000 eilučių ribos, kurią turi eilučių atsisiuntimas):
-          - Logų kiekis              count_over_time
-          - Unikalių programų skaičius skirtingos `program` etiketės reikšmės
-          - Error proporcija         severity err..emerg
-          - Unikalių IP skaičius     pirmas IPv4 eilutėje
-          - Vidutinis eilutės ilgis  bytes_over_time / kiekis
+        Kiekvieno įrenginio požymiai: [įrašų skaičius, skirtingų programų skaičius, klaidų dalis,
+        skirtingų IP skaičius, vidutinis eilutės ilgis baitais].
         """
         w = f"[{window_minutes}m]"
-        sel = self.sel.stream(self.job)
+        sel = self.sel.syslog
         counts = self.loki.by_label(f"sum by (host) (count_over_time({sel}{w}))", "host", now)
         if not counts:
             return {}
         errors = self.loki.by_label(
-            f"sum by (host) (count_over_time({self.sel.stream(self.job, _ERROR_MATCHER)}{w}))",
+            f"sum by (host) (count_over_time({self.sel.stream('syslog', _ERROR_MATCHER)}{w}))",
             "host", now)
         programs = self.loki.by_label(
             f"count by (host) (sum by (host, program) (count_over_time({sel}{w})))", "host", now)
@@ -466,24 +414,19 @@ class MLDetector:
 
         return {
             host: [
-                count,                              # Logų kiekis
-                programs.get(host, 0.0),            # Unikalios programos
-                errors.get(host, 0.0) / count,      # Error rate
-                ips.get(host, 0.0),                 # Unikalūs IP
-                size.get(host, 0.0) / count,        # Vid. eilutės ilgis
+                count,
+                programs.get(host, 0.0),
+                errors.get(host, 0.0) / count,
+                ips.get(host, 0.0),
+                size.get(host, 0.0) / count,
             ]
             for host, count in counts.items() if count > 0
         }
 
     def _train(self, host_features: dict[str, list[float]]) -> bool:
-        """
-        online — kaupia pavyzdžius ir permoko kiekvieną kartą;
-        frozen — apmoko vieną kartą, kai buferis pilnas, ir daugiau nebekeičia.
-        Grąžina False, jei treniravimas nepavyko.
-        """
+        """Moko modelį pagal ML_TRAINING_MODE. Grąžina False, jei mokymas nepavyko."""
         if self.frozen:
             return True
-        # Kaupiame training duomenis — deque automatiškai apriboja iki maxlen.
         self.training_data.extend(host_features.values())
         needed = (self.training_data.maxlen if self.training_mode == "frozen"
                   else self.min_training_samples)
@@ -505,8 +448,8 @@ class MLDetector:
         self, window_minutes: int = 10, now: datetime.datetime | None = None
     ) -> list[Alert]:
         """
-        Vykdo ML anomalijų aptikimą.
-        Pirma renka training duomenis, po to klasifikuoja.
+        Kol modelis neužfiksuotas (`frozen`), dabartiniai požymiai pirma įtraukiami į mokymo imtį,
+        tik tada klasifikuojami.
         """
         alerts = []
         now = now or utcnow()
@@ -519,7 +462,6 @@ class MLDetector:
         if not self._train(host_features):
             return alerts
 
-        # Klasifikuojame dabartinius duomenis
         if self.is_trained:
             for host, features in host_features.items():
                 try:
@@ -563,15 +505,10 @@ class MLDetector:
         return alerts
 
 
-# ============================================================
-# Aptikimo ciklas (bendras gyvam režimui ir vertinimui)
-# ============================================================
-
 class Engine:
     """
-    Vienas aptikimo ciklas: visi detektoriai + alertų cooldown pagal `now`.
-    Gyvame režime `now` yra sieninis laikrodis, vertinimo režime — virtualus,
-    todėl abu režimai naudoja identišką logiką.
+    Vienas aptikimo ciklas, bendras nuolatinei stebėsenai ir vertinimui: visi detektoriai ir
+    pasikartojančių įspėjimų slopinimas.
     """
 
     def __init__(
@@ -587,49 +524,44 @@ class Engine:
     ):
         self.rule_detector = RuleBasedDetector(loki, selectors)
         self.stat_detector = StatisticalDetector(loki, selectors)
-        # Windows endpoint taisyklės (job="windows"). Jei endpoint'ų nėra, srautas tuščias.
         self.windows_detector = WindowsRuleDetector(loki, selectors) if enable_windows else None
-        # Linux auditd taisyklės (job="linux_endpoint" arba per rsyslog "syslog"). Be įrašų — tylu.
         self.linux_detector = LinuxEndpointRuleDetector(loki, selectors) if enable_linux else None
-        # ML sluoksnis gyvame cikle numatytai išjungtas (ENABLE_ML=false) — jis per dažnai
-        # keldavo bendrinius „neįprasto elgesio" alertus (per daug klaidingų teigiamų).
-        # Vertinimo režime įjungiamas, kad tai būtų išmatuota.
         self.ml_detector = (
             MLDetector(loki, selectors=selectors, state_dir=ml_state_dir) if enable_ml else None
         )
         self.ml_every_n_cycles = max(1, ml_every_n_cycles)
         self.cooldown_seconds = cooldown_seconds
         self.iteration = 0
-        # Alertų cooldown žodynas — slopina pasikartojančius alertus
+        # įspėjimo raktas -> paskutinio nenuslopinto tokio įspėjimo laikas
         self._cooldown: dict[str, float] = {}
 
+    def _checks(self) -> list[Callable[..., list[Alert]]]:
+        """Šio ciklo tikrinimai jų vykdymo tvarka."""
+        checks: list[Callable[..., list[Alert]]] = [
+            self.rule_detector.check_ssh_bruteforce,
+            self.rule_detector.check_unauthorized_access,
+            self.rule_detector.check_firewall_events,
+        ]
+        if self.windows_detector is not None:
+            checks.append(self.windows_detector.check)
+        if self.linux_detector is not None:
+            checks.append(self.linux_detector.check)
+        checks += [self.stat_detector.check_log_volume_spike, self.stat_detector.check_error_rate]
+        if self.ml_detector is not None and self.iteration % self.ml_every_n_cycles == 0:
+            checks.append(self.ml_detector.detect)
+        return checks
+
     def detect(self, now: datetime.datetime) -> list[Alert]:
-        """Paleidžia visus detektorius vienam laiko momentui (be cooldown)."""
+        """Paleidžia visus detektorius vienam laiko momentui (be slopinimo). Vieno klaida kitų nestabdo."""
         alerts: list[Alert] = []
-        try:
-            # 1. Taisyklėmis pagrįstas tikrinimas
-            alerts.extend(self.rule_detector.check_ssh_bruteforce(now=now))
-            alerts.extend(self.rule_detector.check_unauthorized_access(now=now))
-            alerts.extend(self.rule_detector.check_firewall_events(now=now))
+        for check in self._checks():
+            try:
+                alerts.extend(check(now=now))
+            except LokiError as e:
+                logger.error(f"Praleistas tikrinimas {check.__qualname__}: {e}")
+            except Exception as e:
+                logger.error(f"Tikrinimo klaida ({check.__qualname__}): {e}", exc_info=True)
 
-            # 2. Endpoint taisyklės (Windows job="windows"; Linux auditd "linux_endpoint" / "syslog")
-            if self.windows_detector is not None:
-                alerts.extend(self.windows_detector.check(now=now))
-            if self.linux_detector is not None:
-                alerts.extend(self.linux_detector.check(now=now))
-
-            # 3. Statistinis tikrinimas
-            alerts.extend(self.stat_detector.check_log_volume_spike(now=now))
-            alerts.extend(self.stat_detector.check_error_rate(now=now))
-
-            # 4. ML sluoksnis (IsolationForest) — kas N-tą ciklą, jei įjungtas
-            if self.ml_detector is not None and self.iteration % self.ml_every_n_cycles == 0:
-                alerts.extend(self.ml_detector.detect(now=now))
-
-        except Exception as e:
-            logger.error(f"Tikrinimo klaida: {e}", exc_info=True)
-
-        # Užpildome ATT&CK technikas iš katalogo (jei taisyklė jų dar nepriskyrė)
         for alert in alerts:
             if not alert.attack_techniques:
                 alert.attack_techniques = attack_catalog.techniques_for(alert.alert_type)
@@ -638,8 +570,10 @@ class Engine:
     def apply_cooldown(
         self, alerts: list[Alert], now: datetime.datetime
     ) -> tuple[list[Alert], int]:
-        """Filtruoja pasikartojančius alertus. Grąžina (nauji alertai, praleistų skaičius)."""
+        """Grąžina (nauji įspėjimai, nuslopintų pasikartojimų skaičius)."""
         now_ts = now.timestamp()
+        self._cooldown = {key: seen for key, seen in self._cooldown.items()
+                          if now_ts - seen < self.cooldown_seconds}
         new_alerts = []
         suppressed = 0
         for alert in alerts:
@@ -647,93 +581,68 @@ class Engine:
             # tipo įvykiai tame pačiame host'e neturi vienas kito nuslopinti.
             key = (f"{alert.alert_type}:{alert.source_ip}:{alert.source_host}:"
                    f"{alert.details.get('key', '')}")
-            if now_ts - self._cooldown.get(key, 0.0) >= self.cooldown_seconds:
+            if key in self._cooldown:
+                suppressed += 1
+            else:
                 self._cooldown[key] = now_ts
                 new_alerts.append(alert)
-            else:
-                suppressed += 1
         return new_alerts, suppressed
 
     def run_cycle(self, now: datetime.datetime) -> tuple[list[Alert], list[Alert]]:
-        """Grąžina (visi aptikti alertai, alertai po cooldown filtro)."""
+        """Grąžina (visi aptikti įspėjimai, po slopinimo likę įspėjimai)."""
         self.iteration += 1
         raw_alerts = self.detect(now)
         new_alerts, suppressed = self.apply_cooldown(raw_alerts, now)
         if suppressed:
-            logger.info(f"{suppressed} alertų praleista (cooldown {self.cooldown_seconds}s)")
+            logger.info(f"Nuslopinta pasikartojančių įspėjimų: {suppressed} "
+                        f"(slopinimo trukmė {self.cooldown_seconds} s)")
         return raw_alerts, new_alerts
 
 
-# ============================================================
-# Alertų siuntimas
-# ============================================================
+class AlertHistory:
+    """Įrašo įspėjimus vietoje. Pranešimus į pokalbių kanalą siunčia skydelis."""
 
-class AlertSender:
-    """Siunčia alertus per webhook (Telegram, Slack, etc.)."""
+    def __init__(self):
+        self.unsaved: list[Alert] = []   # neįrašyti (pvz., pilnas diskas): bandoma kitą ciklą
 
-    def __init__(self, webhook_url: str = ""):
-        self.webhook_url = webhook_url
-
-    def send(self, alert: Alert):
-        """Logina ir siunčia alertą."""
-        # Visada loginame
-        icon = {"low": "ℹ️", "medium": "⚠️", "high": "🔴", "critical": "🚨"}
-        level = icon.get(alert.severity, "❓")
-        logger.warning(
-            f"{level} [{alert.severity.upper()}] {alert.alert_type}: "
-            f"{alert.description}"
-        )
-
-        # Siunčiame per webhook jei sukonfigūruotas
-        if self.webhook_url:
-            try:
-                payload = {
-                    "text": (
-                        f"{level} *{alert.severity.upper()}* — "
-                        f"{alert.alert_type}\n{alert.description}"
-                    ),
-                }
-                resp = requests.post(self.webhook_url, json=payload, timeout=10)
-                if not resp.ok:
-                    logger.error(f"Webhook atsakė klaida: {resp.status_code}")
-            except requests.RequestException as e:
-                logger.error(f"Webhook siuntimo klaida: {e}")
+    def record(self, alerts: list[Alert]):
+        for alert in alerts:
+            logger.warning("[%s] %s: %s", alert.severity.upper(), alert.alert_type, alert.description)
+        self.save_history(self.unsaved + alerts)
 
     def save_history(self, alerts: list[Alert]):
-        """
-        Saugo alertų istoriją į failą atominiu rašymu (temp + os.replace),
-        kad SIGKILL ar disko trūkumo metu failas nebūtų sugadintas.
-        """
-        history: list[dict] = []
+        """Rašo atomiškai (temp + os.replace), kad SIGKILL ar disko trūkumas nesugadintų failo."""
         try:
-            if os.path.exists(ANOMALY_DB_PATH):
-                with open(ANOMALY_DB_PATH, "r") as f:
-                    history = json.load(f)
-        except (OSError, json.JSONDecodeError):
-            history = []
-
-        for alert in alerts:
-            history.append(alert.to_dict())
-
-        # Saugome tik paskutinius 1000 alertų
-        history = history[-1000:]
-
-        try:
-            db_dir = os.path.dirname(ANOMALY_DB_PATH)
-            os.makedirs(db_dir, exist_ok=True)
+            history = self._load_history() + [alert.to_dict() for alert in alerts]
+            os.makedirs(os.path.dirname(ANOMALY_DB_PATH), exist_ok=True)
             tmp_path = f"{ANOMALY_DB_PATH}.tmp"
-            with open(tmp_path, "w") as f:
-                json.dump(history, f, indent=2, ensure_ascii=False)
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(history[-1000:], f, indent=2, ensure_ascii=False)
                 f.flush()
                 os.fsync(f.fileno())
             os.replace(tmp_path, ANOMALY_DB_PATH)
-        except OSError as e:
+            self.unsaved = []
+        except (OSError, ValueError) as e:
+            self.unsaved = alerts[-1000:] if isinstance(e, OSError) else []
             logger.error(f"Istorijos rašymo klaida: {e}")
 
+    @staticmethod
+    def _load_history() -> list[dict]:
+        """Ankstesni įspėjimai. Sugadintas failas pervadinamas, kad jo neperrašytų nauji įspėjimai."""
+        if not os.path.exists(ANOMALY_DB_PATH):
+            return []
+        try:
+            with open(ANOMALY_DB_PATH, encoding="utf-8") as f:
+                history = json.load(f)
+            if not isinstance(history, list):
+                raise ValueError("faile ne sąrašas")
+            return history
+        except ValueError as e:
+            damaged = f"{ANOMALY_DB_PATH}.sugadintas"
+            os.replace(ANOMALY_DB_PATH, damaged)
+            logger.error(f"Įspėjimų istorija sugadinta ({e}), failas pervadintas į {damaged}")
+            return []
 
-# ============================================================
-# Pagrindinis ciklas
-# ============================================================
 
 def main():
     logger.info("=" * 60)
@@ -747,7 +656,6 @@ def main():
 
     loki = LokiClient(LOKI_URL)
 
-    # Laukiame kol Loki bus pasiruošęs (max 5 min)
     logger.info("Laukiama kol Loki bus pasiruošęs...")
     max_wait = 300
     waited = 0
@@ -760,7 +668,7 @@ def main():
     logger.info("Loki pasiruošęs!")
 
     engine = Engine(loki)
-    alert_sender = AlertSender(ALERT_WEBHOOK_URL)
+    history = AlertHistory()
 
     # ATT&CK katalogą įrašome į /data, kad dashboard galėtų parodyti aprėptį.
     try:
@@ -770,7 +678,6 @@ def main():
     except OSError as e:
         logger.warning(f"Nepavyko įrašyti attack_catalog.json: {e}")
 
-    # Graceful shutdown tvarkyklė
     shutdown_requested = False
 
     def _handle_shutdown(signum, frame):
@@ -793,13 +700,9 @@ def main():
 
         all_alerts, new_alerts = engine.run_cycle(utcnow())
 
-        if all_alerts:
-            if new_alerts:
-                logger.info(f"Siunčiama {len(new_alerts)} naujų alertų")
-                for alert in new_alerts:
-                    alert_sender.send(alert)
-                alert_sender.save_history(new_alerts)
-        else:
+        if new_alerts or history.unsaved:
+            history.record(new_alerts)
+        elif not all_alerts:
             logger.info("Anomalijų neaptikta.")
 
         # Interruptible sleep — leidžia greitai reaguoti į SIGTERM

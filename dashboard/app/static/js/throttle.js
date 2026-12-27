@@ -1,6 +1,5 @@
 // Atnaujinimų ribojimas: fn() ne dažniau kaip kas `ms`, bet paskutinis prašymas neprarandamas.
-//   request() — iš karto, jei nuo paskutinio paleidimo praėjo ≥ ms; kitaip vieną kartą lango pabaigoje
-//               (tad nuo prašymo iki paleidimo praeina ≤ ms);
+//   request() — iš karto, jei nuo paskutinio paleidimo praėjo ≥ ms; kitaip vieną kartą lango pabaigoje;
 //   run()     — iš karto (pvz., atidarius puslapį); laukiantį atidėtą paleidimą atšaukia.
 // Laikrodį galima pakeisti testuose.
 

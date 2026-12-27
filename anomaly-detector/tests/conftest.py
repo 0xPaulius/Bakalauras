@@ -1,7 +1,4 @@
-"""
-Konfigūracija anomaly-detector testams.
-Pridedame anomaly-detector/ į sys.path kad būtų galima importuoti `detector`.
-"""
+"""Įtraukia anomaly-detector/ į sys.path, kad testai galėtų importuoti detektoriaus modulius."""
 from __future__ import annotations
 
 import sys

@@ -29,18 +29,12 @@ class FakeLokiClient(LokiClient):
         return [{"timestamp": "0", "line": "test", "labels": {}}] * min(limit, 3)
 
 
-def _seed(det: StatisticalDetector, values: list[float], start: datetime.datetime = T0,
-          step_minutes: int = 10):
+def _seed(det: StatisticalDetector, values: list[float], step_minutes: int = 10):
     for i, value in enumerate(values):
-        det._update_baseline(start + datetime.timedelta(minutes=i * step_minutes), value)
+        det._update_baseline(T0 + datetime.timedelta(minutes=i * step_minutes), value)
 
-
-# ---------------------------------------------------------------------------
-# Log volume spike
-# ---------------------------------------------------------------------------
 
 def test_volume_spike_silent_during_warmup():
-    """Pirmi 5 ciklai turi tik kaupti baseline, ne alertinti."""
     det = StatisticalDetector(FakeLokiClient(default=10))
     for i in range(5):
         assert det.check_log_volume_spike(now=T0 + datetime.timedelta(minutes=i)) == []
@@ -55,16 +49,13 @@ def test_volume_spike_silent_until_baseline_spans_an_hour():
 
 
 def test_volume_spike_no_alert_on_stable_traffic():
-    """Stabilus srautas → jokio z-score viršyto slenksčio."""
-    det = StatisticalDetector(FakeLokiClient(default=10))
-    alerts: list = []
+    det = StatisticalDetector(FakeLokiClient(default=12))
+    _seed(det, [8.0, 10.0, 12.0, 9.0, 11.0, 10.0, 9.0, 11.0])
     for i in range(20):
-        alerts.extend(det.check_log_volume_spike(now=T0 + datetime.timedelta(minutes=i)))
-    assert alerts == []
+        assert det.check_log_volume_spike(now=T0 + datetime.timedelta(minutes=80 + i)) == []
 
 
 def test_volume_spike_triggers_on_huge_jump(monkeypatch):
-    """Po normalios baseline'os, didelis šuolis turi triggerinti alertą."""
     monkeypatch.setattr(detector, "LOG_SPIKE_MULTIPLIER", 3.0)
 
     det = StatisticalDetector(FakeLokiClient(default=1000))
@@ -80,14 +71,13 @@ def test_volume_spike_triggers_on_huge_jump(monkeypatch):
 
 
 def test_volume_spike_no_alert_when_std_is_zero():
-    """Jei visi baseline įrašai identiški (std=0), netriggeriname (apsauga nuo dalybos iš 0)."""
+    """Kai visi ankstesni matavimai vienodi, z balo skaičiavimas būtų dalyba iš 0."""
     det = StatisticalDetector(FakeLokiClient(default=1000))
     _seed(det, [10.0] * 10)
     assert det.check_log_volume_spike(now=T0 + datetime.timedelta(minutes=100)) == []
 
 
 def test_volume_spike_history_bounded_by_time():
-    """baseline_history laikomas tik BASELINE_WINDOW_HOURS laiko langu."""
     det = StatisticalDetector(FakeLokiClient(default=1))
     det.baseline_window_hours = 1
     for i in range(180):  # 3 val. kas minutę
@@ -104,12 +94,7 @@ def test_volume_count_comes_from_metric_query():
     assert det.baseline_history[-1][1] == 12000
 
 
-# ---------------------------------------------------------------------------
-# Error rate
-# ---------------------------------------------------------------------------
-
 def test_error_rate_triggers_above_30_percent():
-    """>30% klaidų santykis turi triggerinti alertą."""
     loki = FakeLokiClient({'{job="syslog"}': 100, '{job="errors"}': 40})
     alerts = StatisticalDetector(loki).check_error_rate()
     assert len(alerts) == 1

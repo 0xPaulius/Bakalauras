@@ -1,6 +1,6 @@
 // Įspėjimų lentelės eilutė ir detalių langas (naudoja apžvalgos, anomalijų ir įrenginio puslapiai).
 
-import { closeDialog, el, openDialog, setText } from "./dom.js";
+import { el, openDialog, setText } from "./dom.js";
 import { alertExpl, alertRec, alertTitle, detailLabel, methodLabel, sevLabel, t } from "./i18n.js";
 import { formatDetailValue, fullTime, shortTime } from "./format.js";
 
@@ -43,13 +43,13 @@ export function alertRow(a) {
   return tr;
 }
 
-// Windows SSH nesėkmingiems prisijungimams šaltinio adreso neįrašo („-") — tai ne adresas.
+// Windows SSH nesėkmingiems prisijungimams šaltinio adreso neįrašo („-“) — tai ne adresas.
 function knownIp(ip) {
   return ip && ip !== "-" ? ip : "";
 }
 
-// Įvykio tipo ikona detalių lange (lygis rodomas iš paties įspėjimo, ne iš tipo).
-export const ANOMALY_CARD_CFG = {
+// Įvykio tipo piktograma detalių lange.
+const ANOMALY_CARD_CFG = {
   ssh_bruteforce:              { icon: "login" },
   invalid_user_scan:           { icon: "person_off" },
   firewall_spike:              { icon: "shield" },
@@ -75,7 +75,6 @@ export const ANOMALY_CARD_CFG = {
   linux_discovery_burst:       { icon: "travel_explore" },
 };
 
-// Parodo/paslepia eilutę informacijos lange (ir įrašo reikšmę).
 function setAlertRow(rowId, valId, val) {
   const row = el(rowId);
   if (!row) return;
@@ -97,8 +96,8 @@ function renderAlertDetails(details) {
     const dt = document.createElement("dt");
     dt.textContent = detailLabel(k);
     const dd = document.createElement("dd");
-    dd.className = "break-all";
-    dd.textContent = formatDetailValue(v);
+    // Įvykio numeris (4104) nėra kiekis, todėl be tūkstančių skyriklio.
+    dd.textContent = k === "event_id" ? String(v) : formatDetailValue(v);
     row.appendChild(dt);
     row.appendChild(dd);
     dl.appendChild(row);
@@ -106,7 +105,6 @@ function renderAlertDetails(details) {
 }
 
 export function openAlertInfo(a) {
-  if (!a) return;
   if (!el("alert-info-modal")) return;
 
   const icon = el("alert-info-icon");
@@ -124,7 +122,6 @@ export function openAlertInfo(a) {
   setAlertRow("alert-info-host-row", "alert-info-host", a.source_host);
   setText("alert-info-method", methodLabel(a.detection_method));
 
-  // ATT&CK technikos (jei yra) — ženkliukai
   const techs = Array.isArray(a.attack_techniques) ? a.attack_techniques : [];
   const techRow = el("alert-info-attack-row");
   const techWrap = el("alert-info-attack");
@@ -152,7 +149,7 @@ export function openAlertInfo(a) {
 
   renderAlertDetails(a.details);
 
-  // Raw log įrašai, sukėlę įspėjimą
+  // Žurnalo eilutės, sukėlusios įspėjimą
   const rawWrap = el("alert-info-raw-wrap");
   const rawPre = el("alert-info-raw");
   const lines = Array.isArray(a.sample_lines) ? a.sample_lines : [];
@@ -166,18 +163,4 @@ export function openAlertInfo(a) {
   }
 
   openDialog("alert-info-modal");
-}
-
-function closeAlertInfo() {
-  closeDialog("alert-info-modal");
-}
-
-function onAlertInfoBackdrop(event) {
-  if (event.target === el("alert-info-modal")) closeAlertInfo();
-}
-
-export function initAlertDialog() {
-  el("alert-info-modal")?.addEventListener("click", onAlertInfoBackdrop);
-  document.querySelectorAll('[data-close="alert-info-modal"]').forEach(btn =>
-    btn.addEventListener("click", closeAlertInfo));
 }

@@ -1,7 +1,7 @@
 // Įrenginių puslapis: žemėlapis, lentelė, įrenginių langai;
 // #devices/<raktas> — vieno įrenginio puslapis (pages/device-detail.js).
 
-import { closeDialog, el, openDialog, setText } from "../dom.js";
+import { closeDialog, el, emptyRow, iconSpan, initDialog, openDialog, setText } from "../dom.js";
 import { state } from "../state.js";
 import { apiSend } from "../api.js";
 import { serverText, t } from "../i18n.js";
@@ -12,11 +12,9 @@ import { recentAlertsForDevice } from "../alert-window.js";
 import { openDeviceDetail, renderDeviceDetail } from "./device-detail.js";
 import { deviceKey, OS_META, sourceLabel } from "./device-meta.js";
 
-// main.js duomenų įkėlimo funkcijos (puslapiai main.js neimportuoja).
-let ctx = {};
+let ctx = {};   // main.js funkcijos, gaunamos per init()
 
-export function renderDevicesPage() {
-  // #devices/<raktas> — vieno įrenginio puslapis vietoje sąrašo.
+export function render() {
   const detail = !!state.deviceKey;
   el("devices-list")?.classList.toggle("hidden", detail);
   el("device-detail")?.classList.toggle("hidden", !detail);
@@ -28,7 +26,7 @@ export function renderDevicesPage() {
   const devices = state.devices;
   const online  = devices.filter(d => d.online).length;
 
-  // Neaktyvūs (be logų per 5 min) paslėpti; jungiklis rodomas tik kai tokių yra.
+  // Neaktyvūs (be logų per 5 min) paslėpti. Jungiklis rodomas, kai tokių yra arba kai jis įjungtas.
   const offline = devices.length - online;
   el("devices-offline-toggle")?.classList.toggle("hidden", offline === 0 && !state.showOfflineDevices);
   setText("devices-offline-count", `(${offline})`);
@@ -39,11 +37,10 @@ export function renderDevicesPage() {
   renderDeviceTable();
 }
 
-// Raudona — tik dėl paskutinės valandos įspėjimų (sena istorija mazgo nebedažo), kad ataka būtų matoma.
 function deviceNodeColor(d, recentAlerts) {
-  if (recentAlerts > 0) return token("--crit");   // su įspėjimais per paskutinę valandą
-  if (d.online)        return token("--ok");      // aktyvus
-  return token("--text-dim");                     // neaktyvus
+  if (recentAlerts > 0) return token("--crit");
+  if (d.online)        return token("--ok");
+  return token("--text-dim");
 }
 
 function renderDeviceMap() {
@@ -100,6 +97,10 @@ function renderDeviceMap() {
     svg.appendChild(line);
   });
 
+  // Fono spalvos kontūras, kad linijos neitų per pavadinimus.
+  const labelStyle = { "text-anchor": "middle", "font-size": "11",
+                       stroke: token("--bg"), "stroke-width": "4", "paint-order": "stroke" };
+
   // Kolektorius (centras)
   const cCol = token(collectorOnline ? "--accent" : "--text-dim");
   const cg = svgEl("g", {});
@@ -110,7 +111,7 @@ function renderDeviceMap() {
   svg.appendChild(cg);
 
   const cLabel = svgEl("text", {
-    x: cx, y: cy + 48, "text-anchor": "middle", fill: token("--text-strong"), "font-size": "11", "font-weight": "600",
+    ...labelStyle, x: cx, y: cy + 48, fill: token("--text-strong"), "font-weight": "600",
   });
   cLabel.textContent = t("map_collector");
   svg.appendChild(cLabel);
@@ -121,7 +122,7 @@ function renderDeviceMap() {
     const r = 22;
     const name = d.name.length > 16 ? d.name.slice(0, 15) + "…" : d.name;
     const recent = recentAlertsForDevice(state.windowAlerts, d).length;
-    const g = svgEl("g", { class: "map-node", "data-idx": String(i), style: "cursor:pointer" });
+    const g = svgEl("g", { class: "map-node", style: "cursor:pointer" });
     const tip = svgEl("title", {});
     tip.textContent = t("map_node_title")(d.name, t(d.online ? "dev_status_online" : "dev_status_offline"),
                                            numFmt(d.logs_5m || 0), recent);
@@ -132,13 +133,12 @@ function renderDeviceMap() {
     }));
     const countT = svgEl("text", {
       x: p.x.toFixed(1), y: (p.y + 1).toFixed(1), "text-anchor": "middle",
-      "dominant-baseline": "middle", fill: "#fff", "font-size": "11", "font-weight": "700",
+      "dominant-baseline": "middle", fill: token("--bg"), "font-size": "11", "font-weight": "700",
     });
     countT.textContent = recent > 0 ? String(recent) : "";   // skaičius mazge — tik įspėjimai
     g.appendChild(countT);
     const nameT = svgEl("text", {
-      x: p.x.toFixed(1), y: (p.y + r + 14).toFixed(1), "text-anchor": "middle",
-      fill: token("--text"), "font-size": "11", "font-weight": "500",
+      ...labelStyle, x: p.x.toFixed(1), y: (p.y + r + 14).toFixed(1), fill: token("--text"), "font-weight": "500",
     });
     nameT.textContent = name;
     g.appendChild(nameT);
@@ -157,14 +157,8 @@ function renderDeviceTable() {
 
   const devs = visibleDevices(filteredDevices());
   if (!devs.length) {
-    const tr = document.createElement("tr");
-    const td = document.createElement("td");
-    td.colSpan = 7;
-    td.className = "empty";
-    td.textContent = !state.devices.length ? t("map_empty")
-      : state.search ? `0 ${state.lang === "lt" ? "rezultatų" : "results"}` : t("dev_none_online");
-    tr.appendChild(td);
-    tbody.appendChild(tr);
+    emptyRow(tbody, 7, !state.devices.length ? t("map_empty")
+      : state.search ? `0 ${state.lang === "lt" ? "rezultatų" : "results"}` : t("dev_none_online"));
     return;
   }
 
@@ -173,7 +167,6 @@ function renderDeviceTable() {
     tr.className = "is-click";
     tr.addEventListener("click", () => openDevice(d));
 
-    // Pavadinimas + šaltinio žyma
     const tdName = document.createElement("td");
     const nm = document.createElement("div");
     nm.className = "font-medium text-strong";
@@ -184,21 +177,15 @@ function renderDeviceTable() {
     tdName.appendChild(nm);
     tdName.appendChild(src);
 
-    // OS
     const tdOs = document.createElement("td");
     const osMeta = OS_META[d.os] || OS_META.unknown;
     const osWrap = document.createElement("span");
     osWrap.className = "inline-flex items-center gap-1.5 text-muted";
-    const osIcon = document.createElement("span");
-    osIcon.className = "material-symbols-outlined text-[16px]";
-    osIcon.textContent = osMeta.icon;
     const osText = document.createElement("span");
     osText.textContent = osMeta.label();
-    osWrap.appendChild(osIcon);
-    osWrap.appendChild(osText);
+    osWrap.append(iconSpan(osMeta.icon, "text-[16px]"), osText);
     tdOs.appendChild(osWrap);
 
-    // IP / hostname
     const tdId = document.createElement("td");
     tdId.className = "mono";
     const ipLine = document.createElement("div");
@@ -210,22 +197,18 @@ function renderDeviceTable() {
     tdId.appendChild(ipLine);
     tdId.appendChild(hostLine);
 
-    // Būsena
     const tdStatus = document.createElement("td");
     tdStatus.className = d.online ? "text-ok" : "text-muted";
     tdStatus.textContent = d.online ? t("dev_status_online") : t("dev_status_offline");
 
-    // Logai (5 min)
     const tdLogs = document.createElement("td");
     tdLogs.className = "mono";
     tdLogs.textContent = numFmt(d.logs_5m || 0);
 
-    // Paskutinis logas
     const tdSeen = document.createElement("td");
     tdSeen.className = "text-muted";
     tdSeen.textContent = d.last_seen ? relTime(d.last_seen) : t("dev_never");
 
-    // Veiksmai
     const tdActions = document.createElement("td");
     tdActions.className = "text-right whitespace-nowrap";
     tdActions.addEventListener("click", e => e.stopPropagation());
@@ -233,10 +216,7 @@ function renderDeviceTable() {
     const infoBtn = document.createElement("button");
     infoBtn.className = "btn btn-icon btn-ghost";
     infoBtn.title = t("dev_info");
-    const infoIcon = document.createElement("span");
-    infoIcon.className = "material-symbols-outlined";
-    infoIcon.textContent = "info";
-    infoBtn.appendChild(infoIcon);
+    infoBtn.appendChild(iconSpan("info"));
     infoBtn.addEventListener("click", () => openDevice(d));
     tdActions.appendChild(infoBtn);
 
@@ -244,10 +224,7 @@ function renderDeviceTable() {
       const tutBtn = document.createElement("button");
       tutBtn.className = "btn btn-icon btn-ghost";
       tutBtn.title = t("dev_tutorial");
-      const tutIcon = document.createElement("span");
-      tutIcon.className = "material-symbols-outlined";
-      tutIcon.textContent = "help";
-      tutBtn.appendChild(tutIcon);
+      tutBtn.appendChild(iconSpan("help"));
       tutBtn.addEventListener("click", () => showDeviceTutorial(d));
       tdActions.appendChild(tutBtn);
     }
@@ -256,10 +233,7 @@ function renderDeviceTable() {
       const delBtn = document.createElement("button");
       delBtn.className = "btn btn-icon btn-ghost text-crit";
       delBtn.title = t("dev_delete");
-      const delIcon = document.createElement("span");
-      delIcon.className = "material-symbols-outlined";
-      delIcon.textContent = "delete";
-      delBtn.appendChild(delIcon);
+      delBtn.appendChild(iconSpan("delete"));
       delBtn.addEventListener("click", () => deleteDevice(d.id, d.name));
       tdActions.appendChild(delBtn);
     }
@@ -279,10 +253,9 @@ function openDevice(d) {
   navigate(`devices/${encodeURIComponent(deviceKey(d))}`);
 }
 
-// Atidarius puslapį (main.js enterPage): įrenginio detalės kraunamos iš naujo.
 export function enterDevicesPage() {
   if (state.deviceKey) openDeviceDetail();
-  renderDevicesPage();
+  render();
 }
 
 function openAddDeviceModal() {
@@ -295,14 +268,6 @@ function openAddDeviceModal() {
   const err = el("dev-form-error");
   if (err) err.classList.add("hidden");
   openDialog("device-modal");
-}
-
-function closeDeviceModal() {
-  closeDialog("device-modal");
-}
-
-function onDeviceModalBackdrop(event) {
-  if (event.target === el("device-modal")) closeDeviceModal();
 }
 
 async function submitAddDevice() {
@@ -325,7 +290,7 @@ async function submitAddDevice() {
     await ctx.loadDevices();
     navigate("devices");
     if (state.health.demo_mode === false) showDeviceTutorial(device);
-    else closeDeviceModal();
+    else closeDialog("device-modal");
   } catch (e) {
     showErr(serverText(e.message) || t("dev_err_ip"));
   } finally {
@@ -333,15 +298,14 @@ async function submitAddDevice() {
   }
 }
 
-// Instrukcijos žingsniai ir kodas pagal OS: windows, linux, kitaip — macOS.
-function renderTutorial(os, hostname = "") {
+function renderTutorial(os) {
   const key = os === "windows" || os === "linux" ? os : "macos";
   const collector = window.location.hostname || "<serverio-ip>";
-  const fill = s => String(s).replace(/\{collector\}/g, collector).replace(/\{hostname\}/g, hostname);
+  const fill = s => s.replace(/\{collector\}/g, collector);
 
   const ol = el("device-tut-steps");
   ol.textContent = "";
-  (t(`tut_${key}_steps`) || []).forEach(s => {
+  t(`tut_${key}_steps`).forEach(s => {
     const li = document.createElement("li");
     li.className = "leading-relaxed";
     li.textContent = fill(s);
@@ -349,7 +313,7 @@ function renderTutorial(os, hostname = "") {
   });
 
   setText("device-tut-code-label", t(key === "macos" ? "dev_tut_code_label" : "dev_tut_cmd_label"));
-  setText("device-tut-code", fill(t(`tut_${key}_code`) || ""));
+  setText("device-tut-code", fill(t(`tut_${key}_code`)));
 }
 
 function openTutorialPanel(icon, title, intro, pickOs) {
@@ -365,7 +329,7 @@ function openTutorialPanel(icon, title, intro, pickOs) {
 function showDeviceTutorial(device) {
   if (!el("device-modal")) return;
   openTutorialPanel("check_circle", t("dev_tut_heading"), t("dev_tut_intro")(device.name), false);
-  renderTutorial(device.os, device.hostname);
+  renderTutorial(device.os);
 }
 
 // Tikram kompiuteriui įrašo nekuriame: prisijungęs jis pats atsiras žemėlapyje kaip aptiktas.
@@ -381,9 +345,9 @@ async function deleteDevice(id, name) {
   try {
     await apiSend(`/api/devices/${id}`, "DELETE");
     await ctx.loadDevices();
-    renderDevicesPage();
+    render();
   } catch (e) {
-    console.error("Delete device:", e);
+    alert(serverText(e.message));
   }
 }
 
@@ -394,13 +358,9 @@ export function init(context) {
   el("devices-show-offline")?.addEventListener("change", e => {
     state.showOfflineDevices = e.target.checked;
     updateSearchUI();
-    renderDevicesPage();
+    render();
   });
   el("dev-save-btn")?.addEventListener("click", submitAddDevice);
   el("device-tut-os")?.addEventListener("change", e => renderTutorial(e.target.value));
-  el("device-modal")?.addEventListener("click", onDeviceModalBackdrop);
-  document.querySelectorAll('[data-close="device-modal"]').forEach(btn =>
-    btn.addEventListener("click", closeDeviceModal));
+  initDialog("device-modal");
 }
-
-export const render = renderDevicesPage;

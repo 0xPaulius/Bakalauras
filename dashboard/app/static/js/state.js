@@ -1,7 +1,7 @@
 // Bendra kliento būsena — vienas objektas, kurį skaito visi moduliai.
 
 export const state = {
-  lang:         localStorage.getItem("lang") || "lt",
+  lang:         localStorage.getItem("lang") === "en" ? "en" : "lt",
   page:         "dashboard",
   search:       "",
   health:       { overall: "unknown", services: [] },
@@ -12,7 +12,7 @@ export const state = {
   alerts:       [],      // 20 naujausių — lentelėms
   windowAlerts: [],      // iki 100 naujausių — paskutinės valandos langui (grėsmės, žemėlapis)
   showAllAlerts:false,   // ar rodyti iki 100 naujausių įspėjimų
-  rawLogs:      [],      // raw log įrašai iš Loki („Visi logai" rodinys)
+  rawLogs:      [],      // anomalijų puslapio „Žurnalo įrašai“
   logsHost:     "",      // pasirinktas įrenginys logų rodiniui
   attackCoverage: null,  // /api/attack/coverage atsakymas (ATT&CK puslapis)
   devices:      [],
@@ -22,12 +22,12 @@ export const state = {
   pulseChart:   null,
   trafficHost:  "",
   rangeHours:   Number(localStorage.getItem("range_hours")) || 1,
-  stream:       null,   // EventSource gyviems atnaujinimams
-  devicesLoaded:false,   // ar įrenginių žemėlapis jau gautas (detalių puslapio „nerastas")
+  stream:       null,   // SSE jungties ir pakartotinių bandymų valdymas
+  devicesLoaded:false,   // ar įrenginių žemėlapis jau gautas (detalių puslapio „nerastas“)
   deviceKey:    "",      // atidarytas įrenginys (#devices/<raktas>): "self" arba hostname
   deviceDetail: null,    // /api/devices/<raktas>/details atsakymas
   deviceDetailKey: "",   // kuriam raktui priklauso deviceDetail
-  deviceLogs:   null,    // „Visi logai" skirtukas (null — dar nekrauta)
+  deviceLogs:   null,    // „Visi logai“ skirtukas (null — dar nekrauta)
   deviceSort:   "cpu",   // programų rikiavimas: cpu | mem
   deviceTab:    "actions", // veiksmų skydelio skirtukas: actions | logs
   _lastDeviceDetail: 0,  // detalių atnaujinimo throttle žyma

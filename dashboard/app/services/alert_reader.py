@@ -1,6 +1,6 @@
 """
-Alertų istorijos skaitymas iš anomaly-detector išvesties failo.
-Verčia techninius alert tipus į paprastą lietuvių kalbą.
+Įspėjimų istorijos skaitymas iš anomaly-detector išvesties failo.
+Verčia techninius įspėjimų tipus į paprastą lietuvių kalbą.
 """
 from __future__ import annotations
 
@@ -17,14 +17,10 @@ logger = logging.getLogger(__name__)
 
 ANOMALY_DB_PATH = os.getenv("ANOMALY_DB_PATH", "/data/anomaly_history.json")
 
-# Alert tipai, kurių nerodome vartotojui. `ml_anomaly` (ML „neįprastas elgesys")
-# išjungtas — kėlė per daug klaidingų teigiamų ir buvo per dažnas, kad būtų naudingas.
+# ML įspėjimai naudotojui nerodomi: per daug jų klaidingi.
 _EXCLUDED_ALERT_TYPES = {"ml_anomaly"}
 
-# ---------------------------------------------------------------------------
-# Vertimų žodynas: techninis tipas → vartotojui suprantama informacija
-# ---------------------------------------------------------------------------
-
+# Lietuviški tekstai naudotojui; angliški yra i18n.js.
 _TRANSLATIONS: dict[str, dict[str, str]] = {
     "ssh_bruteforce": {
         "title": "Bandymas įsilaužti per SSH",
@@ -38,9 +34,9 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
     },
     "invalid_user_scan": {
-        "title": "Nežinomi vartotojai bando jungtis",
+        "title": "Nežinomi naudotojai bando jungtis",
         "explanation": (
-            "Aptikti bandymai prisijungti su neegzistuojančiais vartotojų vardais. "
+            "Aptikti bandymai prisijungti su neegzistuojančiais naudotojų vardais. "
             "Tai gali reikšti, kad kas nors ieško silpnų vietų jūsų sistemoje."
         ),
         "recommendation": (
@@ -81,7 +77,6 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
             "Esant problemoms — kreipkitės į IT specialistą."
         ),
     },
-    # --- Windows galinių įrenginių (endpoint) įspėjimai ---
     "win_failed_logon_bruteforce": {
         "title": "Windows: slaptažodžių spėjimo ataka",
         "explanation": (
@@ -110,7 +105,7 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
             "Windows paskyra užrakinta dėl daugkartinių nesėkmingų bandymų (įvykis 4740)."
         ),
         "recommendation": (
-            "Išsiaiškinkite, ar tai teisėtas vartotojas, ar ataka."
+            "Išsiaiškinkite, ar tai teisėtas naudotojas, ar ataka."
         ),
     },
     "win_account_created": {
@@ -126,7 +121,7 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "win_admin_group_add": {
         "title": "Windows: narys įtrauktas į administratorius",
         "explanation": (
-            "Vartotojas įtrauktas į lokalių administratorių grupę (įvykis 4732). "
+            "Naudotojas įtrauktas į lokalių administratorių grupę (įvykis 4732). "
             "Tai gali reikšti, kad kažkas bando gauti administratoriaus teises."
         ),
         "recommendation": (
@@ -148,7 +143,7 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "title": "Windows: įtartinas PowerShell scenarijus",
         "explanation": (
             "Įvykdytas PowerShell scenarijus su įtartinais požymiais (įvykis 4104), "
-            "pvz. užmaskuotas kodas ar paslėptas langas."
+            "pvz., užmaskuotas kodas ar paslėptas langas."
         ),
         "recommendation": (
             "Peržiūrėkite scenarijų ir, jei jo neatpažįstate, atjunkite kompiuterį nuo tinklo "
@@ -168,7 +163,7 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "win_lolbin_network": {
         "title": "Windows: sistemos įrankis jungiasi į internetą",
         "explanation": (
-            "Integruotas Windows įrankis (pvz. rundll32, certutil) jungėsi į išorinį adresą. "
+            "Integruotas Windows įrankis (pvz., rundll32, certutil) jungėsi į išorinį adresą. "
             "Taip dažnai parsiunčiamos kenkėjiškos programos."
         ),
         "recommendation": (
@@ -189,7 +184,7 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "title": "Windows: pakeistas automatinės paleisties įrašas registre",
         "explanation": (
             "Registre pakeistas įrašas, pagal kurį programa paleidžiama įjungus kompiuterį ar "
-            "prisijungus (pvz. Run, RunOnce). Taip kenkėjiška programa užsitikrina paleidimą "
+            "prisijungus (pvz., Run, RunOnce). Taip kenkėjiška programa užsitikrina paleidimą "
             "po perkrovimo; tokį įrašą palieka ir kai kurios diegiamos programos."
         ),
         "recommendation": (
@@ -200,7 +195,7 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "win_download_tool": {
         "title": "Windows: sistemos programa siunčiasi failą",
         "explanation": (
-            "Windows programa (pvz. bitsadmin, certutil, curl) paleista su tinklo adresu "
+            "Windows programa (pvz., bitsadmin, certutil, curl) paleista su tinklo adresu "
             "ir siunčiasi failą. Užpuolikai taip parsisiunčia savo įrankius."
         ),
         "recommendation": (
@@ -228,7 +223,6 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
             "Patikrinkite, ar paskyrą pervadino administratorius."
         ),
     },
-    # --- Linux galinių įrenginių (auditd) įspėjimai ---
     "linux_sudo_auth_failure": {
         "title": "Linux: nesėkmingi sudo bandymai",
         "explanation": (
@@ -236,7 +230,7 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
             "Gali būti, kad kažkas bando atspėti slaptažodį."
         ),
         "recommendation": (
-            "Patikrinkite, ar tai darė pats vartotojas."
+            "Patikrinkite, ar tai darė pats naudotojas."
         ),
     },
     "linux_account_created": {
@@ -252,7 +246,7 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "linux_suspicious_execve": {
         "title": "Linux: įtartina komanda",
         "explanation": (
-            "Paleista komanda, būdinga nuotoliniam valdymui (pvz. interaktyvus shell "
+            "Paleista komanda, būdinga nuotoliniam valdymui (pvz., interaktyvus komandų interpretatorius "
             "ar nc -e) — dažnas įsilaužėlio žingsnis."
         ),
         "recommendation": (
@@ -285,18 +279,15 @@ def _translate(alert_type: str) -> tuple[str, str, str]:
 
 
 def _alert_id(raw: dict[str, Any]) -> str:
-    """
-    Deterministinis ID iš pagrindinių laukų — leidžia klientui sekti "matytus"
-    įspėjimus, nesikeičia tarp užklausų.
-    """
+    """Deterministinis ID iš pagrindinių laukų: pagal jį atpažįstami jau matyti įspėjimai."""
     parts = [
         str(raw.get("timestamp", "")),
         str(raw.get("alert_type", "")),
         str(raw.get("source_ip", "")),
         str(raw.get("source_host", "")),
     ]
-    # Vieno įvykio tapatybė (pvz. paskyra): keli to paties tipo įvykiai tame pačiame cikle.
-    # Pridedama tik esant — kitų alertų ID nesikeičia.
+    # Vieno įvykio tapatybė (pvz., paskyra): keli to paties tipo įvykiai tame pačiame cikle.
+    # Raktas pridedamas tik tada, kai jis yra, todėl kitų įspėjimų ID nesikeičia.
     event_key = (raw.get("details") or {}).get("key")
     if event_key:
         parts.append(str(event_key))
@@ -305,8 +296,8 @@ def _alert_id(raw: dict[str, Any]) -> str:
 
 # Taisyklių tipai, kuriems detektorius nenurodo source_host: užpultas įrenginys yra pavyzdinėse
 # eilutėse — Windows JSON lauke "computer" (lygus Loki host etiketei), syslog šablono 2-ame žodyje
-# (${HOST}). Statistiniams tipams niekada: jų eilutės dažniausiai iš šio PC, tad visos sistemos
-# šuolis būtų priskirtas jam (ir parodytų tikrą jo vardą, kurį UI slepia).
+# (${HOST}). Statistiniams tipams netinka: jų eilutės dažniausiai iš savo serverio, tad visos
+# sistemos šuolis būtų priskirtas jam (ir parodytų tikrą jo vardą, kurį UI slepia).
 _HOST_FROM_WINDOWS_SAMPLES = frozenset({"win_failed_logon_bruteforce", "win_password_spray"})
 _HOST_FROM_SYSLOG_SAMPLES = frozenset({"invalid_user_scan", "firewall_spike"})
 _MAX_SAMPLE_HOSTS = 3
@@ -363,13 +354,19 @@ def _make_alert_item(raw: dict[str, Any]) -> AlertItem:
     )
 
 
+def _readable_item(raw: Any) -> AlertItem | None:
+    """Istorijos įrašas skydeliui. None, jei tipas nerodomas arba įrašas sugadintas."""
+    try:
+        return None if raw.get("alert_type") in _EXCLUDED_ALERT_TYPES else _make_alert_item(raw)
+    except (AttributeError, TypeError, ValueError) as exc:
+        logger.warning("Praleistas sugadintas įspėjimų istorijos įrašas: %s", exc)
+        return None
+
+
 class AlertReader:
     """
-    Skaito alertų istoriją iš /data/anomaly_history.json.
-    Failas tvarkomas anomaly-detector, montuojamas per Docker volume.
-
-    Kešavimas pagal mtime: dashboard'as pollina /api/alerts/recent kas 15s.
-    Pakartotinai neparsuojame failo, jei jis nepasikeitė.
+    Skaito anomaly-detector rašomą istoriją. Failas iš naujo skaitomas tik pasikeitus jo mtime,
+    nes istorijos prašo kiekvienas SSE ir pranešimų ciklas.
     """
 
     def __init__(self) -> None:
@@ -377,7 +374,6 @@ class AlertReader:
         self._cached_mtime: float | None = None
 
     def _load(self) -> list[AlertItem]:
-        """Grąžina alertus iš failo arba kešo (jei mtime nepasikeitė)."""
         if not os.path.exists(ANOMALY_DB_PATH):
             self._cached = []
             self._cached_mtime = None
@@ -386,7 +382,7 @@ class AlertReader:
         try:
             mtime = os.path.getmtime(ANOMALY_DB_PATH)
         except OSError as exc:
-            logger.warning("Alertų failo mtime klaida: %s", exc)
+            logger.warning("Įspėjimų failo mtime klaida: %s", exc)
             return self._cached or []
 
         if self._cached is not None and self._cached_mtime == mtime:
@@ -395,20 +391,16 @@ class AlertReader:
         try:
             with open(ANOMALY_DB_PATH, "r", encoding="utf-8") as fh:
                 raw_list: list[dict] = json.load(fh)
-            # Naujesni pirmi; išfiltruojame išjungtus alert tipus (pvz. ml_anomaly).
-            self._cached = [
-                _make_alert_item(r)
-                for r in reversed(raw_list)
-                if r.get("alert_type") not in _EXCLUDED_ALERT_TYPES
-            ]
+            # Faile seniausi pirmi, grąžinami naujausi pirmi.
+            self._cached = [item for raw in reversed(raw_list) if (item := _readable_item(raw))]
             self._cached_mtime = mtime
             return self._cached
-        except (json.JSONDecodeError, OSError) as exc:
-            logger.warning("Alertų failo skaitymo klaida: %s", exc)
+        except (TypeError, ValueError, OSError) as exc:
+            logger.warning("Įspėjimų failo skaitymo klaida: %s", exc)
             return []
 
     def read_all(self) -> list[AlertItem]:
-        """Grąžina visus alertus (naujesni pirmi). Klaidos atveju — tuščias sąrašas."""
+        """Grąžina visus įspėjimus (naujesni pirmi). Klaidos atveju — tuščias sąrašas."""
         return list(self._load())
 
     def read_recent(self, limit: int = 20) -> list[AlertItem]:

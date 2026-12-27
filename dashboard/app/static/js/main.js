@@ -1,21 +1,20 @@
-// Įėjimo modulis: duomenų įkėlimas, gyvi atnaujinimai, kalbos perjungimas, puslapių sujungimas.
+// Įėjimo modulis: duomenų įkėlimas, tiesioginiai atnaujinimai, kalbos perjungimas, puslapių sujungimas.
 
-import { el, setPlaceholder, setText } from "./dom.js";
+import { el, initDialog, setText } from "./dom.js";
 import { state } from "./state.js";
 import { fetchJSON, logout, openStream, requireAuth } from "./api.js";
 import { applyLabels, t } from "./i18n.js";
-import { initNavigation, initShortcuts, initTheme, navigate, refreshFrameLabels, renderHealth, setLive, setNavCount,
-         showBanner, updateSearchUI } from "./shell.js";
-import { initAlertDialog } from "./alert-dialog.js";
+import { hideBanner, initNavigation, initShortcuts, initTheme, navigate, refreshFrameLabels, renderHealth, setLive,
+         setNavCount, showBanner, updateSearchUI } from "./shell.js";
 import { recentThreats } from "./alert-window.js";
 import { trailingThrottle } from "./throttle.js";
-import { init as initAnomalies, populateLogsHostSelect, renderAnomaliesPage, renderPulseChart, renderRawLogs } from "./pages/anomalies.js";
-import { renderAttackCoverage } from "./pages/attack.js";
-import { enterDevicesPage, init as initDevices, renderDevicesPage } from "./pages/devices.js";
+import { init as initAnomalies, populateLogsHostSelect, render as renderAnomaliesPage, renderPulseChart, renderRawLogs } from "./pages/anomalies.js";
+import { render as renderAttackPage } from "./pages/attack.js";
+import { enterDevicesPage, init as initDevices, render as renderDevicesPage } from "./pages/devices.js";
 import { init as initDeviceDetail, loadDeviceDetail, maybeRefreshDeviceDetail } from "./pages/device-detail.js";
-import { init as initNotifications, load as loadNotificationSettings } from "./pages/notifications.js";
-import { closeRangeMenu, init as initOverview, populateTrafficDeviceSelect, renderAlertPanels, renderMetrics, renderRangeMenu,
-         renderTrafficChart, renderTrafficDeviceStats } from "./pages/overview.js";
+import { init as initNotifications, loadNotificationSettings } from "./pages/notifications.js";
+import { closeRangeMenu, init as initOverview, populateTrafficDeviceSelect, render as renderOverview, renderAlertPanels,
+         renderMetrics, renderRangeMenu, renderTrafficChart, renderTrafficDeviceStats } from "./pages/overview.js";
 
 function applyHealth(data) {
   const modeChanged = state.health.demo_mode !== data.demo_mode;
@@ -64,10 +63,9 @@ async function loadTrafficHistory() {
   }
 }
 
-// Nepavykęs įkėlimas: konsolėje — detalės, vartotojui — juosta su „Bandyti dar kartą".
 function loadFailed(what, e) {
   console.error(what, e);
-  showBanner("error", t("load_failed"), retryAll);
+  showBanner(t("load_failed"), retryAll);
 }
 
 async function retryAll() {
@@ -75,8 +73,20 @@ async function retryAll() {
   await Promise.allSettled([loadHealth(), loadTrafficCurrent(), loadTrafficHistory(), loadAlerts(), loadDevices(), detail]);
 }
 
+let connectionLost = false;
+
+// Atkūrus nutrūkusį ryšį, duomenys įkeliami iš naujo, o klaidos juosta lieka tik tada, kai to padaryti
+// nepavyksta.
+function onConnection(live) {
+  setLive(live);
+  if (live && connectionLost) {
+    hideBanner();
+    retryAll();
+  }
+  connectionLost = !live;
+}
+
 function applyAlerts(data) {
-  // Paskutinės valandos langas — iš visų gautų (iki 100), lentelės — 20 naujausių.
   state.alertsLoaded = true;
   state.windowAlerts = data.alerts || [];
   state.alerts = state.windowAlerts.slice(0, RECENT_TABLE_SIZE);
@@ -117,12 +127,11 @@ async function loadAttackCoverage() {
     if (seq !== attackCoverageSeq) return;
     loadFailed("ATT&CK:", e);   // paskutiniai gauti duomenys lieka rodomi
   }
-  renderAttackCoverage();
+  renderAttackPage();
 }
 
-// Aprėptis keičiasi tik atėjus naujiems įspėjimams. SSE „alerts" siunčiamas tik jiems pasikeitus,
-// todėl lango viduje gautas įvykis ne atmetamas, o atidedamas iki lango pabaigos: naujas aptikimas
-// matomas per ≤ 5 s (SSE pulsas) + 10 s.
+// SSE „alerts“ siunčiamas tik pasikeitus įspėjimams, todėl lango viduje gautas įvykis atidedamas, o ne
+// atmetamas: naujas aptikimas matomas per ≤ 15 s (5 s SSE ciklas ir 10 s langas).
 const ATTACK_REFRESH_MS = 10 * 1000;
 const attackCoverageRefresh = trailingThrottle(() => {
   if (state.page === "attack") loadAttackCoverage();
@@ -146,94 +155,26 @@ async function loadDevices() {
   }
 }
 
-function applyRawLogs(lines) {
-  state.rawLogs = lines || [];
-  renderRawLogs();
-}
+let rawLogsSeq = 0;
 
 async function loadRawLogs() {
+  const seq = ++rawLogsSeq;
   try {
     const q = state.logsHost ? `&host=${encodeURIComponent(state.logsHost)}` : "";
     const data = await fetchJSON(`/api/traffic/logs?limit=200${q}`);
-    applyRawLogs(data.lines || []);
+    if (seq !== rawLogsSeq) return;
+    state.rawLogs = data.lines || [];
+    renderRawLogs();
   } catch (e) {
-    loadFailed("Raw logs:", e);
+    if (seq === rawLogsSeq) loadFailed("Raw logs:", e);
   }
 }
 
 function applyI18n() {
   applyLabels();
-  setText("sidebar-title",          t("title"));
-  setText("nav-label-dashboard",    t("nav_dashboard"));
-  setText("nav-label-anomalies",    t("nav_anomalies"));
-  setText("nav-label-devices",      t("nav_devices"));
-  setText("nav-label-attack",       t("nav_attack"));
-  setText("nav-label-messages",     t("nav_messages"));
-  if (state.page === "attack") renderAttackCoverage();
-  setText("lang-btn",               t("lang_switch"));
-  setPlaceholder("search-input",    t("search_placeholder"));
-  setText("key-events-title",       t("key_events"));
-  setText("view-all-label",         t("view_all"));
+  if (state.page === "attack") renderAttackPage();
   renderRangeMenu();
-  setText("tds-status-label",       t("info_status_label"));
-  setText("tds-logs5m-label",       t("info_logs5m_label"));
-  setText("tds-lastseen-label",     t("info_lastseen_label"));
-  setText("tds-alerts-label",       t("info_alerts_label"));
-  setText("pulse-title",            t("pulse_title"));
-  setText("chronology-title",       t("chronology"));
-  setText("view-all-chrono",        state.showAllAlerts ? t("show_less") : t("view_all_chrono"));
-  setText("alert-info-ip-label",     t("info_ip_label"));
-  setText("alert-info-host-label",   t("info_hostname_label"));
-  setText("alert-info-method-label", t("ad_method"));
-  setText("alert-info-expl-label",   t("ad_explanation"));
-  setText("alert-info-rec-label",    t("ad_recommendation"));
-  setText("alert-info-details-label",t("ad_details"));
-  setText("alert-info-raw-label",    t("ad_raw_lines"));
-  setText("logs-title",              t("logs_title"));
-  setText("logs-subtitle",           t("logs_subtitle"));
-  const logsRefreshBtn = el("logs-refresh-btn");
-  if (logsRefreshBtn) logsRefreshBtn.title = t("logs_refresh");
-  setText("map-title",              t("map_title"));
-  setText("map-legend-online",      t("map_legend_online"));
-  setText("map-legend-offline",     t("map_legend_offline"));
-  setText("map-legend-alert",       t("map_legend_alert"));
-  setText("th-name",                t("th_name"));
-  setText("th-os",                  t("th_os"));
-  setText("th-ip",                  t("th_ip"));
-  setText("th-status",              t("th_status"));
-  setText("th-logs",                t("th_logs"));
-  setText("th-lastseen",            t("th_lastseen"));
-  setText("th-actions",             t("th_actions"));
-  setText("devices-add-btn-label",  t("dev_add_btn"));
-  setText("devices-connect-btn-label", t("dev_connect_btn"));
-  setText("device-modal-title",     t("dev_modal_title"));
-  setText("dev-name-label",         t("dev_name_field"));
-  setText("dev-ip-label",           t("dev_ip_field"));
-  setText("dev-os-label",           t("dev_os_field"));
-  setText("dev-os-macos",           t("dev_os_macos"));
-  setText("dev-os-windows",         t("dev_os_windows"));
-  setText("dev-os-linux",           t("dev_os_linux"));
-  setText("dev-cancel-btn",         t("dev_cancel"));
-  setText("dev-save-btn",           t("dev_save"));
-  setText("dev-done-btn",           t("dev_done"));
-  setText("device-tut-title-text",  t("dev_tut_heading"));
-  setText("device-tut-code-label",  t("dev_tut_code_label"));
-  setText("device-tut-os-label",    t("dev_os_field"));
-  setPlaceholder("dev-name",        t("dev_name_ph"));
-  setPlaceholder("dev-ip",          t("dev_ip_ph"));
-  setText("messages-page-title",     t("messages_page"));
-  setText("messages-desc",           t("messages_desc"));
-  setText("notify-enabled-label",    t("notify_enabled_label"));
-  setText("notify-enabled-hint",     t("notify_enabled_hint"));
-  setText("notify-webhook-label",    t("notify_webhook_label"));
-  setText("notify-severity-label",   t("notify_severity_label"));
-  setText("notify-sev-low",          t("sev_low"));
-  setText("notify-sev-medium",       t("sev_medium"));
-  setText("notify-sev-high",         t("sev_high"));
-  setText("notify-sev-critical",     t("sev_critical"));
-  setText("notify-save-btn",         t("notify_save"));
-  setText("notify-test-btn",         t("notify_test"));
-  setPlaceholder("notify-webhook",   t("notify_webhook_ph"));
+  setText("view-all-chrono", state.showAllAlerts ? t("show_less") : t("view_all_chrono"));
   refreshFrameLabels();
   document.documentElement.lang = state.lang;
 }
@@ -243,18 +184,17 @@ function toggleLang() {
   localStorage.setItem("lang", state.lang);
   applyI18n();
   renderHealth();
-  renderMetrics();
-  renderAlertPanels();
-  renderTrafficChart();
-  populateTrafficDeviceSelect();
-  renderTrafficDeviceStats();
+  setNavCount(recentThreats(state.windowAlerts).length);
+  updateSearchUI();
+  setText("notify-status", "");
+  renderOverview();
   if (state.page === "anomalies") renderAnomaliesPage();
   if (state.page === "devices")   renderDevicesPage();
 }
 
 function maybeRefreshHistory() {
-  // Grafiko srautas priklauso nuo kliento intervalo/įrenginio, tad jį atnaujina
-  // pats klientas (throttle ~12s), kai serveris atsiunčia naują srauto įvykį.
+  // Grafiko duomenys priklauso nuo pasirinkto laikotarpio ir įrenginio, todėl per SSE nesiunčiami:
+  // gavęs srauto įvykį, klientas juos įkelia pats, bet ne dažniau kaip kas 12 s.
   const now = Date.now();
   if (now - state._lastHistory > 12000) {
     state._lastHistory = now;
@@ -263,7 +203,6 @@ function maybeRefreshHistory() {
   }
 }
 
-// Ką padaryti atidarius puslapį (anksčiau — navigate()).
 function enterPage(page) {
   if (page === "anomalies") { renderAnomaliesPage(); loadRawLogs(); }
   if (page === "devices")   enterDevicesPage();
@@ -277,14 +216,6 @@ const streamHandlers = {
   devices: applyDevices,
   traffic: data => { applyTrafficCurrent(data); maybeRefreshHistory(); },
 };
-
-// Gyvų atnaujinimų jungtis; jos būsena rodoma viršutinėje juostoje.
-function connectStream() {
-  const es = openStream(streamHandlers);
-  if (!es) return;
-  es.addEventListener("open", () => setLive(true));
-  es.addEventListener("error", () => setLive(false));
-}
 
 function clearSearch() {
   state.search = "";
@@ -305,18 +236,18 @@ async function init() {
   initTheme(() => { if (state.page === "devices") renderDevicesPage(); });
   initShortcuts(clearSearch);
 
-  const ctx = { loadTrafficHistory, loadTrafficCurrent, loadAlerts, loadRawLogs, loadDevices, loadFailed };
+  // Puslapių moduliai main.js neimportuoja (susidarytų ciklas), todėl jo funkcijas gauna per ctx.
+  const ctx = { loadTrafficHistory, loadTrafficCurrent, loadRawLogs, loadDevices, loadFailed };
   initOverview(ctx);
   initAnomalies(ctx);
   initDevices(ctx);
   initDeviceDetail(ctx);
   initNotifications();
-  initAlertDialog();
+  initDialog("alert-info-modal");
   el("lang-btn")?.addEventListener("click", toggleLang);
   el("logout-btn")?.addEventListener("click", logout);
   initNavigation(enterPage);
 
-  // Search
   const searchInput = el("search-input");
   const clearBtn    = el("search-clear");
 
@@ -355,18 +286,14 @@ async function init() {
     loadDevices(),
   ]);
 
-  // Gyvi atnaujinimai per SSE — serveris pushina pokyčius viena jungtimi
-  // (vietoj periodinio pollinimo).
-  connectStream();
-  // Valandos langas „sensta" ir be naujų įvykių: plytelė, meniu skaičius ir žemėlapis perskaičiuojami.
+  openStream(streamHandlers, onConnection);
+  // Valandos langas „sensta“ ir be naujų įvykių: plytelė, meniu skaičius ir žemėlapis perskaičiuojami.
   setInterval(refreshAlertWindows, ALERT_WINDOW_REFRESH_MS);
 
-  // Grįžus į matomą tabą — atnaujiname grafiką ir, jei reikia, atkuriame srautą.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     loadTrafficHistory();
     if (state.page === "devices" && state.deviceKey) loadDeviceDetail();
-    if (!state.stream || state.stream.readyState === 2) connectStream();
   });
 }
 

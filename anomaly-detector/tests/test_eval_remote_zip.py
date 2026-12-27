@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import zipfile
+import zlib
 
 import pytest
 
@@ -39,12 +40,14 @@ class FakeRangeSession:
         return _Resp(206, bytes(self.blob[start:end + 1]))
 
 
-def _archive() -> bytes:
+def _archive(outside: str = "") -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("dataset.yaml", "name: x\n")
         zf.writestr("gather/web/logs/auth.log", "Jan 24 04:37:40 web su[1]: ok\n" * 2000)
         zf.writestr("gather/web/logs/big.pcap", b"\x00" * 50000)
+        if outside:
+            zf.writestr(outside, "x")
     return buf.getvalue()
 
 
@@ -57,11 +60,16 @@ def test_lists_and_extracts_selected_members(tmp_path):
     assert (tmp_path / "gather/web/logs/auth.log").read_text().count("\n") == 2000
 
 
-def test_crc_mismatch_is_rejected(tmp_path):
+def test_corrupt_or_escaping_member_is_rejected(tmp_path):
+    rz = RemoteZip("http://example/x.zip", session=FakeRangeSession(_archive("../outside.txt")))
+    with pytest.raises(OSError, match="už katalogo"):
+        rz.extract(rz.members(["*outside.txt"])[0], tmp_path / "dest")
+    assert not (tmp_path / "outside.txt").exists()
+
     blob = _archive()
-    offset = blob.index(b"gather/web/logs/auth.log") + 60   # pirmo nario duomenyse
+    offset = blob.index(b"gather/web/logs/auth.log") + 60   # suspaustuose auth.log duomenyse
     rz = RemoteZip("http://example/x.zip", session=FakeRangeSession(blob, corrupt_at=offset))
     info = rz.members(["gather/web/logs/auth.log"])[0]
-    with pytest.raises(Exception):
+    with pytest.raises((OSError, zlib.error)):
         rz.extract(info, tmp_path)
     assert not (tmp_path / "gather/web/logs/auth.log").exists()

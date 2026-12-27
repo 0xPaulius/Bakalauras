@@ -1,23 +1,18 @@
-####################################################################
-# Gamybinis režimas (realus biuras, ne demonstracija)
+# Gamybinio režimo nustatymai, papildantys docker-compose.yml.
 #
-# setup-collector.sh įrašo į .env:
-#   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
-#   COMPOSE_PROFILES=anomaly,endpoints
-# todėl paprastas `docker compose up -d` naudoja ir šį failą.
-# Grįžti į demonstracinį režimą: ištrinkite šias dvi eilutes iš .env.
-####################################################################
+# setup-collector.sh į .env įrašo COMPOSE_FILE ir COMPOSE_PROFILES, todėl šį failą naudoja ir
+# paprastas `docker compose up -d`. Grįžti į demonstracinį režimą: ištrinkite šias dvi eilutes iš .env.
 
 services:
   anomaly-detector:
     environment:
-      - CHECK_INTERVAL=60                          # tokiu žingsniu matuotas vertinimas
-      - ALERT_WEBHOOK_URL=${ALERT_WEBHOOK_URL:-}   # arba dashboard'o Pranešimai, ne abu (siųstų dukart)
+      - CHECK_INTERVAL=60   # s; tokiu žingsniu vertinti ir viešieji duomenų rinkiniai
 
-  # Dashboard ir Grafana — HTTPS su kolektoriaus sertifikatu; be įspėjimo naršyklė
-  # jungiasi tik administratorių kompiuteriuose įdiegus certs/ca.crt kaip patikimą CA.
+  # Skydelis ir Grafana naudoja kolektoriaus sertifikatą. Naršyklė neperspėja tik tada, kai
+  # administratoriaus kompiuteryje certs/ca.crt įdiegtas kaip patikimas CA sertifikatas.
   dashboard:
     environment:
+      - DASHBOARD_API_DOCS=false
       - SYNTHETIC_TRAFFIC=false
       - SEED_DEFAULT_DEVICES=0
       - UVICORN_SSL_CERTFILE=/certs/collector.crt
@@ -26,7 +21,7 @@ services:
       - ./certs/server:/certs:ro
 
   grafana:
-    # Grafana veikia kaip uid 472: raktą (0640) skaito per certs/server savininko grupę.
+    # Grafana veikia kaip uid 472, todėl raktą (0640) skaito per certs/server savininko grupę.
     group_add:
       - "${CERTS_GID:?paleiskite ./setup-collector.sh}"
     volumes:

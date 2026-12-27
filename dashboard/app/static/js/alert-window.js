@@ -1,8 +1,7 @@
-// Įspėjimų „dabarties" langas: grėsmių plytelė, meniu skaičius ir žemėlapio spalva skaičiuojami tik
-// iš paskutinės valandos, kad sena istorija (laboratoriniai paleidimai, seni demonstraciniai įrašai)
-// nedažytų ekrano raudonai ir nauja ataka būtų iškart matoma.
+// Paskutinės valandos įspėjimai. Grėsmių plytelė, meniu skaičius ir žemėlapio spalva skaičiuojami tik iš
+// jų, kad sena istorija nedažytų ekrano raudonai ir nauja ataka būtų iškart matoma.
 
-export const RECENT_MS = 60 * 60 * 1000;
+const RECENT_MS = 60 * 60 * 1000;
 const CLOCK_SKEW_MS = 60 * 1000;   // detektoriaus ir naršyklės laikrodžių skirtumas
 const SEV_RANK = { low: 0, medium: 1, high: 2, critical: 3 };
 

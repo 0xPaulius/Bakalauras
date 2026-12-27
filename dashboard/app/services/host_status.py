@@ -2,8 +2,8 @@
 Įrenginio būsenos įrašai (status heartbeat): veikimo laikas, CPU, atmintis, diskas, programos.
 
 Įrenginys kas minutę siunčia vieną JSON eilutę įprastu žurnalų keliu
-(config/syslog-ng-host/kursinis-status.sh -> journal -> syslog-ng -> Alloy -> Loki,
-program="kursinis-status"). Syslog'ą (UDP 514) gali siųsti bet kas, todėl įrašas —
+(config/syslog-ng-host/bakalauras-status.sh -> journal -> syslog-ng -> Alloy -> Loki,
+program="bakalauras-status"). Syslog'ą (UDP 514) gali siųsti bet kas, todėl įrašas —
 nepatikimi duomenys: tikrinamas griežtai, netinkamas praleidžiamas (netaisomas).
 """
 from __future__ import annotations
@@ -20,16 +20,17 @@ from app.services.loki_client import ns_to_datetime
 
 logger = logging.getLogger(__name__)
 
-STATUS_PROGRAM = "kursinis-status"
+STATUS_PROGRAM = "bakalauras-status"
 HISTORY_WINDOW = datetime.timedelta(hours=1)
 MAX_LINE_LENGTH = 8192   # tikras įrašas ~1–3 KB
 
-# Visa syslog-ng šablono eilutė: <laikas> <host> <facility>.<level> kursinis-status[<pid>]: {JSON}
-_STATUS_RE = re.compile(r"^\S+\s+\S+\s+\S+\s+kursinis-status\[\d*\]: (\{.*\})\s*$")
+# Visa syslog-ng šablono eilutė: <laikas> <host> <facility>.<level> bakalauras-status[<pid>]: {JSON}
+_STATUS_RE = re.compile(r"^\S+\s+\S+\s+\S+\s+bakalauras-status\[\d*\]: (\{.*\})\s*$")
 
 _Pct = Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]
 _Kb = Annotated[int, Field(ge=0, le=2**50)]
-# Skriptas siunčia tik spausdinamą ASCII (kita -> „?"): bidi ar valdymo simboliai — suklastota.
+# Scenarijus siunčia tik spausdinamus ASCII simbolius (kitus keičia ženklu „?“), todėl bidi ar valdymo
+# simboliai reiškia, kad įrašas suklastotas.
 _Name = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[\x20-\x7e]+$")]
 _Load = Annotated[float, Field(ge=0, le=1e6, allow_inf_nan=False)]
 
@@ -43,7 +44,7 @@ class _Program(BaseModel):
 
 
 class StatusRecord(BaseModel):
-    """Būsenos įrašas, 1 versija (specifikacijos 4.2 ir 4.6 skyriai)."""
+    """Būsenos įrašas, 1 versija (laukus sudaro bakalauras-status.sh)."""
     model_config = ConfigDict(extra="ignore")
     v: Literal[1]
     uptime_s: Annotated[int, Field(ge=0, le=10**10)] | None = None

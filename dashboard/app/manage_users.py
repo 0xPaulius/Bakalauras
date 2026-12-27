@@ -1,5 +1,5 @@
 """
-Vartotojų valdymo CLI.
+Naudotojų valdymo CLI.
 
   python -m app.manage_users list
   python -m app.manage_users add <vardas> --role admin|viewer [--password ...]
@@ -54,12 +54,12 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "passwd":
         users = store.list_users()
         if args.username not in users:
-            sys.exit(f"Nėra vartotojo: {args.username}")
+            sys.exit(f"Nėra naudotojo: {args.username}")
         store.set_user(args.username, _password(args), users[args.username])
         print(f"Slaptažodis pakeistas: {args.username}")
     elif args.cmd == "delete":
         if not store.delete_user(args.username):
-            sys.exit(f"Nėra vartotojo: {args.username}")
+            sys.exit(f"Nėra naudotojo: {args.username}")
         print(f"Pašalinta: {args.username}")
     return 0
 

@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Kursinis: vienas šio kompiuterio būsenos įrašas (JSON eilutė) į stdout — veikimo laikas, CPU,
-# atmintis, diskas, prisijungę vartotojai ir sunkiausios programos.
+# Išveda vieną šio kompiuterio būsenos įrašą (JSON eilutę): veikimo laikas, CPU, atmintis, diskas,
+# prisijungę naudotojai ir daugiausia CPU ar atminties naudojančios programos.
 #
-# Kas minutę paleidžia kursinis-status.timer; stdout patenka į journal (SyslogIdentifier=
-# kursinis-status), iš ten per host syslog-ng — į kolektorių. Įrašą tikrina dashboard
-# (app/services/host_status.py); formatas — docs/superpowers/specs/2026-10-29-device-detail-design.md.
-# Komandų eilučių nesiunčiame (jose gali būti slaptažodžių) — tik procesų vardus.
-# Nepavykęs šaltinis praleidžiamas: JSON visada teisingas, trūksta tik to lauko.
+# Kas minutę paleidžia bakalauras-status.timer; išvestis per sisteminį žurnalą ir šio kompiuterio syslog-ng
+# patenka į kolektorių. Įrašo formatą tikrina skydelis (dashboard/app/services/host_status.py).
+# Siunčiami tik procesų vardai, nes komandų eilutėse gali būti slaptažodžių.
+# Jei šaltinio perskaityti nepavyksta, trūksta tik jo lauko, o JSON lieka teisingas.
 set -uo pipefail
 export LC_ALL=C
 
 SAMPLE_SECONDS="${SAMPLE_SECONDS:-1}"   # CPU matavimo langas
 TOP_N="${TOP_N:-10}"                    # programų pagal CPU ir pagal atmintį (iš viso <= 2*TOP_N)
 
-# JSON eilutė: kabutės ir \ ekranuojami, valdymo ir ne ASCII baitai -> „?". Po simbolį, be gsub
-# pakeitimo eilučių — jų „\\" taisyklės gawk ir mawk (Debian) skiriasi.
+# JSON eilutė: prieš kabutes ir \ įrašomas \, o valdymo ir ne ASCII baitai keičiami ženklu „?“. Tvarkoma po
+# vieną simbolį, be gsub(), nes „\\“ šios funkcijos pakeitimo eilutėje gawk ir mawk (Debian) supranta
+# skirtingai.
 JS='function js(s,   i, c, o) {
   o = ""
   for (i = 1; i <= length(s); i++) {
@@ -26,14 +26,14 @@ JS='function js(s,   i, c, o) {
   return "\"" o "\""
 }'
 
-# /proc/stat „cpu" eilutė -> "total busy" tick'ai (guest jau įskaičiuotas į user).
+# Visas ir užimtas procesoriaus laikas iš /proc/stat eilutės „cpu“ (guest jau įskaičiuotas į user).
 cpu_ticks() {
   awk '/^cpu / { t = 0; for (i = 2; i <= 9; i++) t += $i; print t, t - $5 - $6; exit }' /proc/stat
 }
 
 # Procesai: pid, sesija, ppid, utime+stime, rss (puslapiais), vardas. Vardas (comm) gali
-# turėti tarpų ir „)", todėl laukai skaitomi nuo paskutinio „)"; tuščias vardas -> „?".
-# „\n" varde suskaido stat eilutę — tęsinys (ne „<pid> (" pradžia) prijungiamas su „?".
+# turėti tarpų ir „)“, todėl laukai skaitomi nuo paskutinio „)“; tuščias vardas -> „?“.
+# „\n“ varde suskaido stat eilutę — tęsinys (ne „<pid> (“ pradžia) prijungiamas su „?“.
 proc_snapshot() {
   cat /proc/[0-9]*/stat 2>/dev/null | awk '
     function emit(s,   l, r, i, name, f) {
@@ -62,7 +62,7 @@ self_sid=$(awk '{ for (i = length($0); i > 0; i--) if (substr($0, i, 1) == ")") 
 page_kb=$(( $(getconf PAGESIZE 2>/dev/null || echo 4096) / 1024 ))
 
 # Programos: procesai sugrupuoti pagal vardą -> "tick'ai  atmintis_kb  procesai  vardas".
-# Praleidžiamos branduolio gijos (PID 2 ir jo vaikai) ir paties skripto procesai (jo sesija).
+# Praleidžiamos branduolio gijos (PID 2 ir jo vaikai) ir paties scenarijaus procesai (jo sesija).
 groups=$(awk -F'\t' -v sid="$self_sid" -v page_kb="$page_kb" '
   FNR == NR { before[$1] = $4; next }
   $1 == 2 || $3 == 2 || $2 == sid { next }

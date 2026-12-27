@@ -37,9 +37,8 @@ def _parse_pretty_name(os_release: str) -> str:
 
 
 def _parse_kernel(proc_version: str) -> str:
-    """Iš „Linux version 6.12.1-... (...)" palieka „Linux 6.12.1-...""."""
+    """Iš „Linux version 6.12.1-... (...)“ palieka „Linux 6.12.1-...“."""
     parts = proc_version.split()
-    # Formatas: "Linux version <kernel> (...)"
     if len(parts) >= 3 and parts[0] == "Linux" and parts[1] == "version":
         return f"Linux {parts[2]}"
     return proc_version[:80] if proc_version else ""
@@ -53,10 +52,7 @@ class HostInfo:
         self._cached: dict | None = None
 
     def get(self) -> dict | None:
-        """
-        Grąžina {hostname, os, os_version} arba None, jei host'o hostname nežinomas.
-        Rezultatas kešuojamas (host'o duomenys keičiasi retai).
-        """
+        """Grąžina {hostname, os, os_version} arba None, jei kompiuterio vardas nežinomas."""
         if self._cached is not None:
             return self._cached or None
 

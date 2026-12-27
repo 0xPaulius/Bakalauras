@@ -7,14 +7,14 @@
    1. Paruošimas: visų testų prerekvizitai (-GetPrereqs) ir jų patikra (-CheckPrereqs)
       atliekami PRIEŠ matuojamą langą, tada laukiama -SettleMinutes. Prerekvizitų
       parsiuntimai (powershell.exe -> GitHub) kitaip patektų į intervalą ir sukeltų
-      win_lolbin_network / win_suspicious_powershell alertus, kurių sukėlė ne pats testas.
+      win_lolbin_network / win_powershell_download įspėjimus, kuriuos sukėlė ne pats testas.
    2. Kiekvienas Windows testas vykdomas atskirai (-TestGuids) su savo [start, end]
       intervalu ir savo Attire žurnalu; cleanup — po intervalo pabaigos.
    3. Agregacinių taisyklių technikos (4625 serijos, discovery) atskiriamos
       -BurstGapSeconds pauzėmis: taisyklės 5 min langas sumuotų gretimų testų įvykius.
       Discovery (T1087.001 + T1033) vykdoma kaip vienas scenarijus: win_discovery_burst
       atpažįsta komandų seriją (>= 4 procesai), ne pavienę komandą, ir abiem technikoms
-      kelia tą patį alertą, tad atskirai jų įvertinti negalima.
+      kelia tą patį įspėjimą, tad atskirai jų įvertinti negalima.
    4. T1070.001 (žurnalo valymas) vykdoma paskutinė: išvalius Security žurnalą dingtų
       dar neišsiųsti ankstesnių testų įvykiai.
    5. Pabaigoje eksportuojami Defender aptikimai (Get-MpThreatDetection): testas, kurį
@@ -53,8 +53,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
     throw "Paleiskite kaip administratorius: daug testų (ir žurnalo valymas) to reikalauja."
 }
 
-# Invoke-AtomicRedTeam dažnai nėra modulių kelyje: Install-AtomicRedTeam -getAtomics jį
-# įdiegia į C:\AtomicRedTeam. Bandome modulių kelią, tada numatytą diegimo vietą.
+# Install-AtomicRedTeam modulį įdiegia į C:\AtomicRedTeam, kuris dažnai nėra modulių kelyje
 $artModule = "Invoke-AtomicRedTeam"
 if (-not (Get-Module -ListAvailable -Name $artModule)) {
     $psd1 = "C:\AtomicRedTeam\invoke-atomicredteam\Invoke-AtomicRedTeam.psd1"
@@ -65,21 +64,18 @@ Import-Module $artModule -Force -ErrorAction Stop
 if (-not (Test-Path $AtomicsPath)) { throw "Atomics aplankas nerastas: $AtomicsPath" }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
-# atomic-red-team kartais perkelia testą po kito ID. Windows įvykių žurnalo valymas
-# (wevtutil cl, Event 1102) po ATT&CK v19 migracijos master'yje nebėra po T1070.001,
-# o po T1685.005. Vykdome perkeltą atomic, bet etaloniniame žymėjime (ir attack_catalog.py)
-# paliekame T1070.001 - detektoriaus win_audit_log_cleared alertas naudoja tą ID, kad
-# per-technika recall sutaptų. Jei ID vėl pasikeis, pataisykite tik šią lentelę.
+# Žurnalo valymo testus (wevtutil cl, Event 1102) atomic-red-team laiko prie T1685.005 (ATT&CK v19). Vykdomi jie,
+# o etaloniniame žymėjime lieka T1070.001: šį ID įspėjimui win_audit_log_cleared priskiria attack_catalog.py.
 $ExecuteAs = @{ "T1070.001" = "T1685.005" }
 # Technikos, kurias vertina agregacinės (5 min lango) taisyklės: aplink jas -BurstGapSeconds.
 $BurstTechniques = @("T1110", "T1110.001", "T1110.003", "T1087.001", "T1033")
 # Scenarijai: technikos, kurių testai vykdomi iš eilės kaip vienas intervalas.
 $Scenarios = [ordered]@{ "discovery-phase" = @("T1087.001", "T1033") }
-# Vykdoma paskutinės (išvalo žurnalus).
+# Vykdomos paskutinės (išvalo žurnalus).
 $RunLast = @("T1070.001")
 
-# Numatytas rinkinys (windows_rules.py + attack_catalog LAB_TECHNIQUE_SET). T1110.003 Windows
-# atomics beveik visi reikalauja AD domeno, todėl purškimas tikrinamas iš Kali (lab/kali).
+# Numatytas rinkinys: Windows darbo vietoje vykdoma attack_catalog.LAB_TECHNIQUE_SET dalis. T1110.003 neįtraukta,
+# nes beveik visi jos Windows testai reikalauja AD domeno.
 $techniques = if ($TechniqueFile) {
     @(Get-Content $TechniqueFile | ForEach-Object { ($_ -replace '#.*$', '').Trim() } | Where-Object { $_ })
 } else {
@@ -88,7 +84,7 @@ $techniques = if ($TechniqueFile) {
 }
 $techniques = @($techniques | Where-Object { $_ -notin $RunLast }) + @($techniques | Where-Object { $_ -in $RunLast })
 
-# Iš anksto nuspręsti netaikytini testai: "<guid>  # priežastis".
+# Eilutės formatas: <guid>  # priežastis
 $excludedGuids = @{}
 if ($ExcludeFile) {
     foreach ($line in Get-Content $ExcludeFile) {
@@ -211,7 +207,7 @@ $gtPath = Join-Path $OutDir "ground_truth-$runId.json"
 $attireDir = Join-Path $OutDir "attire-$runId"
 New-Item -ItemType Directory -Force -Path $attireDir | Out-Null
 
-# --- 1. Paruošimas (už matuojamo lango ribų) -------------------------------------------
+# Paruošimas (už matuojamo lango ribų)
 Write-Host "== 1. Prerekvizitai: $($allTests.Count) testai, $($units.Count) intervalai ==" -ForegroundColor Cyan
 $prereqs = @{}
 foreach ($test in $allTests) {
@@ -231,7 +227,7 @@ if ($SettleMinutes -gt 0) {
     Start-Sleep -Seconds ($SettleMinutes * 60)
 }
 
-# --- 2. Matuojami testai --------------------------------------------------------------
+# Matuojami testai
 $ground = @()
 for ($i = 0; $i -lt $units.Count; $i++) {
     $unit = $units[$i]
@@ -276,7 +272,7 @@ for ($i = 0; $i -lt $units.Count; $i++) {
     }
 }
 
-# --- 3. Defender aptikimai (žymėjimui, ne detektoriui) -------------------------------------
+# Defender aptikimai (žymėjimui, ne detektoriui)
 $defenderPath = Join-Path $OutDir "defender-$runId.json"
 try {
     $threatNames = @{}

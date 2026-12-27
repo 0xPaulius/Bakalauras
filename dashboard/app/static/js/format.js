@@ -1,11 +1,15 @@
 // Laiko, skaičių ir detalių formatavimas pagal pasirinktą kalbą.
 
 import { state } from "./state.js";
-import { t } from "./i18n.js";
+import { detailLabel, t } from "./i18n.js";
+
+const locale = () => (state.lang === "lt" ? "lt-LT" : "en-GB");
 
 export function formatDetailValue(v) {
   if (Array.isArray(v)) return v.join(", ");
-  if (v && typeof v === "object") return JSON.stringify(v);
+  if (v && typeof v === "object") {
+    return Object.entries(v).map(([k, value]) => detailLabel(k) + ": " + formatDetailValue(value)).join(", ");
+  }
   if (typeof v === "number" && Number.isInteger(v)) return numFmt(v);
   return String(v);
 }
@@ -21,43 +25,39 @@ export function relTime(iso) {
   return t("day_ago")(Math.floor(hr / 24));
 }
 
-// Pilna data ir laikas + santykinis laikas (naudojama detalės lange).
+// Pilna data ir laikas, skliaustuose — santykinis laikas.
 export function fullTime(iso) {
   if (!iso) return "";
   const full = new Date(iso).toLocaleString(
-    state.lang === "lt" ? "lt-LT" : "en-GB",
+    locale(),
     { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }
   );
-  const rel = relTime(iso);
-  return rel ? `${full} (${rel})` : full;
+  return `${full} (${relTime(iso)})`;
 }
 
 export function numFmt(n) {
-  return Number(n).toLocaleString(state.lang === "lt" ? "lt-LT" : "en-GB");
+  return Number(n).toLocaleString(locale());
 }
 
 // Lentelėms: šiandienos įvykiams — tik laikas, senesniems — data ir laikas.
 export function shortTime(iso) {
   if (!iso) return "";
   const d = new Date(iso);
-  const locale = state.lang === "lt" ? "lt-LT" : "en-GB";
   return d.toDateString() === new Date().toDateString()
-    ? d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleString(locale, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+    ? d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleString(locale(), { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
-
-const locale = () => (state.lang === "lt" ? "lt-LT" : "en-GB");
 
 function oneDecimal(n) {
   return Number(n).toLocaleString(locale(), { maximumFractionDigits: 1 });
 }
 
-// Procentai su viena dešimtaine („12,5 %").
+// Procentai su vienu skaitmeniu po kablelio („12,5 %“).
 export function pctFmt(v) {
   return v == null || !isFinite(v) ? "—" : `${oneDecimal(v)} %`;
 }
 
-// Kilobaitai -> „1,5 GB" / „812 MB" / „64 KB".
+// Kilobaitai -> „1,5 GB“ / „812 MB“ / „64 KB“.
 export function sizeFmt(kb) {
   if (kb == null || !isFinite(kb)) return "—";
   if (kb >= 1048576) return `${oneDecimal(kb / 1048576)} GB`;
@@ -65,7 +65,7 @@ export function sizeFmt(kb) {
   return `${Math.round(kb)} KB`;
 }
 
-// Trukmė sekundėmis -> „3 d. 4 val." / „4 val. 12 min." / „12 min.".
+// Trukmė sekundėmis -> „3 d. 4 val.“ / „4 val. 12 min.“ / „12 min.“.
 export function durationFmt(sec) {
   if (sec == null || !isFinite(sec)) return "—";
   const u = t("dur_units");
@@ -75,14 +75,13 @@ export function durationFmt(sec) {
   return `${m} ${u.m}`;
 }
 
-// Apkrovos vidurkis su dviem dešimtainėmis („0,52").
+// Apkrovos vidurkis su dviem skaitmenimis po kablelio („0,52“).
 export function loadFmt(v) {
   return v == null || !isFinite(v) ? "—"
     : Number(v).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-// Žurnalo eilutės klasė pagal lygį (anomalijų ir įrenginio „Visi logai"): klaidos ir perspėjimai
-// spalvinami tekstu (theme.css .logs .ln.is-*), notice/info lieka įprastos spalvos.
+// Žurnalo eilutės spalva pagal lygį (theme.css .logs .ln.is-*); notice ir info lieka įprastos spalvos.
 const LOG_SEV_CLASS = {
   emerg: "is-err", alert: "is-err", crit: "is-err", err: "is-err", error: "is-err",
   warning: "is-warn", warn: "is-warn", debug: "is-debug",

@@ -4,7 +4,7 @@ OTRF Security Datasets manifestas vertinimui (RQ2).
 
 Iš vietinės OTRF repozitorijos metaduomenų užrašų
 (docs/notebooks/atomic/windows/**/SDWIN-*.ipynb) paima pavadinimą, ATT&CK technikas
-(eilutė „Techniques") ir Host rinkinių nuorodas, ir rašo CSV, kurį naudoja
+(eilutė „Techniques“) ir Host rinkinių nuorodas, ir rašo CSV, kurį naudoja
 `python -m evaluation fetch otrf` bei OTRF korpuso adapteris. Technikų žymės yra
 OTRF autorių, ne šio darbo.
 

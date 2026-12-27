@@ -1,7 +1,7 @@
 """
 Įrenginio detalių puslapio duomenys: būsena (status heartbeat), paskutiniai veiksmai, įspėjimai.
 
-Raktas — „self" (šis serveris; tikras hostname URL'e nerodomas) arba Loki host etiketė.
+Raktas — „self“ (šis serveris; tikras hostname URL'e nerodomas) arba Loki host etiketė.
 Penkios Loki užklausos vykdomos lygiagrečiai: būsenos srautas; syslog veiksmai ir auditd
 komandos; Windows saugumo įvykiai ir Sysmon procesai. Dažni procesų paleidimai turi atskiras
 užklausas ir ribą sraute, kad neišstumtų retų įvykių (paskyros, žurnalo išvalymas).
@@ -67,7 +67,7 @@ def _classify_rows(rows: list[dict]) -> list[ActivityItem]:
         seen.add(identity)
         try:
             item = classify(row)
-        except Exception:  # noqa: BLE001 — viena keista eilutė neturi sugadinti viso puslapio
+        except Exception:  # viena keista eilutė neturi sugadinti viso puslapio
             failed += 1
             continue
         if item is None or per_kind.get(item.kind, 0) >= KIND_LIMITS.get(item.kind, ACTIVITY_LIMIT):
@@ -84,7 +84,8 @@ def _classify_rows(rows: list[dict]) -> list[ActivityItem]:
 def _assemble(status_rows: list[dict], activity_rows: list[dict], now: datetime.datetime):
     """
     Eilučių tikrinimas (JSON, regex) darbo gijoje: tarp eilučių serverio įvykių ciklas gauna GIL.
-    Vieno reiškinio trukmės gija nesutrumpina — ją riboja activity.py eilučių ilgio riba.
+    Vienos reguliariosios išraiškos vykdymo laiko gija nesutrumpina — jį riboja activity.py eilučių
+    ilgio riba.
     """
     status, history = build_status(status_rows, now)
     return status, history, _classify_rows(activity_rows)
@@ -114,9 +115,9 @@ class DeviceDetailsService:
             raise DeviceNotFound(key)
         return key
 
-    async def details(self, key: str, now: datetime.datetime | None = None) -> DeviceDetails:
+    async def details(self, key: str) -> DeviceDetails:
         host = self.resolve(key)
-        now = now or datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.timezone.utc)
         start = now - LOOKBACK
         syslog = f'{{job=~"syslog|linux_endpoint", host="{host}", program!="{STATUS_PROGRAM}"}}'
         windows = f'{{job="windows", host="{host}"}} | json event_id'

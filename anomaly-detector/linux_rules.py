@@ -27,15 +27,22 @@ from common import Alert, LokiClient, Selectors, utcnow
 
 # Nekabutinė reikšmė baigiasi ties tarpu arba viengube kabute: kitaip msg='...' apgaubtas
 # paskutinis laukas būtų res=failed', o pirmasis (op=...) susilietų su msg.
-_KV_RE = re.compile(r"""(\w+)=("(?:[^"\\]|\\.)*"|[^\s']+)""")
+_KV_RE = re.compile(r"""\b(\w+)=("(?:[^"\\]|\\.)*"|[^\s']+)""")
+# auditd įrašas prasideda eilutės pradžioje arba iškart po syslog-ng antraštės. Toliau „type=“ gali
+# parašyti ir besijungiantis asmuo, pvz., SSH naudotojo varde.
+_RECORD_START = re.compile(r"(?:\S+ \S+ \w+\.\w+ [^\[]*\[\d*\]: +)?(?:node=\S+ )?type=")
+# auditd įrašas neviršija 8970 baitų (libaudit MAX_AUDIT_MESSAGE_LENGTH), todėl ilgesnę eilutę
+# atsiuntė ne auditd.
+_MAX_LINE = 16_384
 _SUDO_EXES = ("sudo", "su", "pkexec")
 _DISCOVERY = {"whoami", "id", "uname", "hostname", "netstat", "ss", "ip", "ifconfig",
               "arp", "last", "w", "who", "ps", "lsof", "getent"}
 # Reverse shell / įtartini vykdymo šablonai (T1059.004). Shell ir nc tikrinami kaip pati
 # paleista programa — kitaip `ssh -i`, `rsync -e ssh`, `sed -i … sshd_config` atrodo įtartini.
+# (?>...) neleidžia ieškoti iš naujo nuo kiekvieno nc ar curl: komandos eilutę parenka siuntėjas.
 _SUSPICIOUS_EXEC = re.compile(
-    r"(?i)(^(\S*/)?(ba|z)?sh\s(.*\s)?-i\b|/dev/tcp/|(^|/)(nc|ncat)\b.*-e|"
-    r"socket\.socket|pty\.spawn|base64\s+-d|curl\b.*\|\s*(bash|sh)|wget\b.*\|\s*(bash|sh))")
+    r"(?i)^(?:\S*/)?(?:ba|z)?sh\s(?:.*\s)?-i\b|/dev/tcp/|socket\.socket|pty\.spawn|base64\s+-d"
+    r"|^(?>.*?(?:^|/)(?:nc|ncat)\b).*-e|^(?>.*?(?:curl|wget)\b).*\|\s*(?:bash|sh)")
 # Užklausa grąžina tik taisyklių įrašų tipus: journal + auditd srautas kitaip viršija
 # query_range 5000 eilučių ribą ir agregacijos mato tik paskutines sekundes.
 _RULE_TYPES_FILTER = '|~ "type=(USER_AUTH|USER_LOGIN|ADD_USER|USER_MGMT|EXECVE) "'
@@ -60,7 +67,9 @@ def _unquote(value: str) -> str:
 
 
 def parse_audit(line: str, host: str = "unknown") -> AuditEvent | None:
-    """auditd key=value eilutė -> AuditEvent (arba None, jei nėra `type=`)."""
+    """auditd key=value eilutė -> AuditEvent (arba None, jei tai ne auditd įrašas ar eilutė per ilga)."""
+    if len(line) > _MAX_LINE or not _RECORD_START.match(line):
+        return None
     pairs = {k: _unquote(v) for k, v in _KV_RE.findall(line)}
     etype = pairs.get("type")
     if not etype:
@@ -78,11 +87,11 @@ class LinuxEndpointRuleDetector:
         self.loki = loki
         self.sel = selectors or Selectors()
 
-    def _alert(self, now, alert_type, severity, description, host="", ip="", details=None, sample=""):
+    def _alert(self, now, alert_type, severity, description, host, details, sample):
         return Alert(
             timestamp=now.isoformat(), severity=severity, detection_method="rule",
-            alert_type=alert_type, description=description, source_host=host, source_ip=ip,
-            details=details or {}, sample_lines=[sample] if sample else [],
+            alert_type=alert_type, description=description, source_host=host,
+            details=details, sample_lines=[sample],
             attack_techniques=attack_catalog.techniques_for(alert_type),
         )
 
@@ -138,7 +147,8 @@ class LinuxEndpointRuleDetector:
                     "high" if count >= SUDO_FAILURE_THRESHOLD * 3 else "medium",
                     f"Nesėkmingi teisių kėlimo bandymai (sudo/su): {count} vartotojui '{acct}' "
                     f"host'e {host} per {window_minutes} min",
-                    host=host, details={"attempts": count, "account": acct}, sample=sample[(host, acct)]))
+                    host=host, details={"attempts": count, "account": acct, "key": acct},
+                    sample=sample[(host, acct)]))
         return alerts
 
     def _discovery_burst(self, events, now, window_minutes) -> list[Alert]:

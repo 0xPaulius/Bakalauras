@@ -1,9 +1,5 @@
 """
-Įrenginių registras — saugo vartotojo pridėtus įrenginius JSON faile.
-
-Naudojamas demonstraciniam srautui: kiekvienas įrenginys turi hostname
-(syslog HOST laukui), IP adresą ir OS tipą. Failas
-rašomas atominiu būdu (tmp + os.replace), kad nesugadintų esant gedimui.
+Įrenginių registras: pridėti įrenginiai ir ištrintųjų vardai JSON failuose.
 """
 from __future__ import annotations
 
@@ -14,21 +10,21 @@ import os
 import re
 import uuid
 
+from app.services.json_file import write_json
+
 logger = logging.getLogger(__name__)
 
 DEVICES_DB_PATH = os.getenv("DEVICES_DB_PATH", "/state/devices.json")
 
-# Pašalintų įrenginių hostname'ai — kad ištrynus įrenginį jis nebegrįžtų kaip
-# „aptiktas" (jo logai Loki dar lieka ~1 val po pašalinimo).
+# Ištrintų įrenginių vardai. Žemėlapis rodo visus, kurių žurnalų gauta per paskutinę valandą,
+# todėl be šio sąrašo ištrintas įrenginys grįžtų kaip „aptiktas“.
 SUPPRESSED_DB_PATH = os.getenv("SUPPRESSED_DB_PATH", "/state/deleted_hosts.json")
 
-# Ar paleidžiant užtikrinti numatytuosius demonstracinius įrenginius
-# (MacBook, Windows 11 PC, maršrutizatorius, web serveris).
 SEED_DEFAULT_DEVICES = os.getenv("SEED_DEFAULT_DEVICES", "1").lower() not in {"0", "false", "no"}
 
 VALID_OS = {"macos", "windows", "linux"}
 
-# Reprezentacinės OS versijos demonstraciniams įrenginiams (galima keisti pridedant)
+# Demonstraciniams įrenginiams, kurių OS versija nenurodyta
 DEFAULT_OS_VERSION = {
     "macos": "macOS 14 (Sonoma)",
     "windows": "Windows 11 (23H2)",
@@ -37,10 +33,7 @@ DEFAULT_OS_VERSION = {
     "server": "Ubuntu Server 22.04 LTS",
 }
 
-# Numatytieji demonstraciniai įrenginiai — kad sistema iškart turėtų realistišką
-# srautą (žemėlapis + `./demo.sh attack` scenarijai). Dashboard fonis ciklas
-# (main.py) generuoja jiems normalų srautą, tad jie matomi kaip aktyvūs. Pridedami
-# tik jei jų dar nėra (neperrašo vartotojo pridėtų įrenginių) ir vartotojas jų neištrynė.
+# Demonstraciniai įrenginiai: srautas ir `./demo.sh attack` taikiniai iškart po paleidimo
 DEFAULT_DEVICES = [
     {"id": "default-macbook", "name": "MacBook", "hostname": "macbook",
      "ip": "192.168.1.50", "os": "macos"},
@@ -67,101 +60,55 @@ def _slugify_hostname(name: str) -> str:
     return slug or "device"
 
 
-class DeviceRegistry:
-    """
-    Įrenginių sąrašo saugykla su persistencija į DEVICES_DB_PATH.
+def _read_list(path: str, label: str) -> list:
+    """JSON sąrašas iš failo; tuščias, jei failo nėra arba jis sugadintas."""
+    if not os.path.exists(path):
+        return []
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (ValueError, OSError) as exc:
+        logger.warning("%s failo skaitymo klaida: %s", label, exc)
+        return []
+    return data if isinstance(data, list) else []
 
-    Laikoma atmintyje (`_devices`) ir sinchronizuojama su failu po kiekvieno
-    pakeitimo. Skaitymas vyksta iš atminties, tad pollinimas yra pigus.
-    """
+
+class DeviceRegistry:
+    """Įrenginiai laikomi atmintyje, o kiekvienas pakeitimas pirmiausia įrašomas į DEVICES_DB_PATH."""
 
     def __init__(self) -> None:
-        self._devices: list[dict] = self._load()
-        self._suppressed: set[str] = self._load_suppressed()
+        self._devices = [d for d in _read_list(DEVICES_DB_PATH, "Įrenginių") if isinstance(d, dict)]
+        self._suppressed = {str(h) for h in _read_list(SUPPRESSED_DB_PATH, "Pašalintų įrenginių")}
         if SEED_DEFAULT_DEVICES:
             self._ensure_defaults()
 
-    # -- Numatytieji įrenginiai ----------------------------------------------
-
     def _ensure_defaults(self) -> None:
-        """Prideda numatytuosius įrenginius, jei jų dar nėra ir vartotojas jų neištrynė."""
-        existing = {d.get("hostname") for d in self._devices}
-        changed = False
+        """Prideda numatytuosius įrenginius, jei jų dar nėra ir naudotojas jų neištrynė."""
+        present = {d.get("hostname") for d in self._devices} | self._suppressed
         now = datetime.datetime.now(datetime.timezone.utc).isoformat()
-        for d in DEFAULT_DEVICES:
-            if d["hostname"] in existing or d["hostname"] in self._suppressed:
-                continue
-            self._devices.append({
-                "id": d["id"],
-                "name": d["name"],
-                "hostname": d["hostname"],
-                "ip": d["ip"],
-                "os": d["os"],
+        added = [
+            {
+                **d,
                 "os_version": DEFAULT_OS_VERSION.get(d["os"], ""),
                 "synthetic": True,
                 "enabled": True,
                 "created_at": now,
-            })
-            changed = True
-        if changed:
-            self._save()
-            logger.info("Numatytieji demonstraciniai įrenginiai užtikrinti")
-
-    # -- Persistencija --------------------------------------------------------
-
-    def _load(self) -> list[dict]:
-        if not os.path.exists(DEVICES_DB_PATH):
-            return []
+            }
+            for d in DEFAULT_DEVICES if d["hostname"] not in present
+        ]
+        if not added:
+            return
         try:
-            with open(DEVICES_DB_PATH, "r", encoding="utf-8") as fh:
-                data = json.load(fh)
-            if isinstance(data, list):
-                return [d for d in data if isinstance(d, dict)]
-        except (json.JSONDecodeError, OSError) as exc:
-            logger.warning("Įrenginių failo skaitymo klaida: %s", exc)
-        return []
+            self._store([*self._devices, *added], self._suppressed)
+        except OSError as exc:   # skydelis turi pasileisti ir tada, kai diskas pilnas
+            logger.error("Demonstracinių įrenginių įrašyti nepavyko: %s", exc)
 
-    def _save(self) -> None:
-        try:
-            db_dir = os.path.dirname(DEVICES_DB_PATH)
-            if db_dir:
-                os.makedirs(db_dir, exist_ok=True)
-            tmp_path = f"{DEVICES_DB_PATH}.tmp"
-            with open(tmp_path, "w", encoding="utf-8") as fh:
-                json.dump(self._devices, fh, indent=2, ensure_ascii=False)
-                fh.flush()
-                os.fsync(fh.fileno())
-            os.replace(tmp_path, DEVICES_DB_PATH)
-        except OSError as exc:
-            logger.error("Įrenginių failo rašymo klaida: %s", exc)
-
-    def _load_suppressed(self) -> set[str]:
-        if not os.path.exists(SUPPRESSED_DB_PATH):
-            return set()
-        try:
-            with open(SUPPRESSED_DB_PATH, "r", encoding="utf-8") as fh:
-                data = json.load(fh)
-            if isinstance(data, list):
-                return {str(h) for h in data}
-        except (json.JSONDecodeError, OSError) as exc:
-            logger.warning("Pašalintų įrenginių failo skaitymo klaida: %s", exc)
-        return set()
-
-    def _save_suppressed(self) -> None:
-        try:
-            db_dir = os.path.dirname(SUPPRESSED_DB_PATH)
-            if db_dir:
-                os.makedirs(db_dir, exist_ok=True)
-            tmp_path = f"{SUPPRESSED_DB_PATH}.tmp"
-            with open(tmp_path, "w", encoding="utf-8") as fh:
-                json.dump(sorted(self._suppressed), fh, ensure_ascii=False)
-                fh.flush()
-                os.fsync(fh.fileno())
-            os.replace(tmp_path, SUPPRESSED_DB_PATH)
-        except OSError as exc:
-            logger.error("Pašalintų įrenginių failo rašymo klaida: %s", exc)
-
-    # -- Pagalbinės -----------------------------------------------------------
+    def _store(self, devices: list[dict], suppressed: set[str]) -> None:
+        """Įrašo pakeitimą į failus ir tik tada pritaiko atmintyje. Kelia OSError, jei įrašyti nepavyko."""
+        write_json(DEVICES_DB_PATH, devices)
+        if suppressed != self._suppressed:
+            write_json(SUPPRESSED_DB_PATH, sorted(suppressed), indent=None)
+        self._devices, self._suppressed = devices, suppressed
 
     def _unique_hostname(self, base: str) -> str:
         existing = {d["hostname"] for d in self._devices}
@@ -172,13 +119,10 @@ class DeviceRegistry:
             i += 1
         return f"{base}-{i}"
 
-    # -- Vieša API ------------------------------------------------------------
-
     def list_all(self) -> list[dict]:
         return list(self._devices)
 
     def suppressed_hostnames(self) -> set[str]:
-        """Pašalintų įrenginių hostname'ai — nerodomi kaip „aptikti"."""
         return set(self._suppressed)
 
     def get(self, device_id: str) -> dict | None:
@@ -188,16 +132,15 @@ class DeviceRegistry:
             synthetic: bool = True) -> dict:
         """
         Sukuria ir išsaugo naują įrenginį. Kelia ValueError, jei duomenys netinkami.
-        synthetic=True — demonstracinis įrenginys (automatiškai generuoja normalų srautą);
-        synthetic=False — realus įrenginys (siunčia savo tikrus logus, srautas negeneruojamas).
+        synthetic=True: demonstracinis, jo srautą generuoja skydelis; False: žurnalus siunčia pats.
         """
-        name = (name or "").strip()
+        name = name.strip()
         if not name:
             raise ValueError("Pavadinimas privalomas")
-        os_type = (os_type or "").strip().lower()
+        os_type = os_type.strip().lower()
         if os_type not in VALID_OS:
             raise ValueError("Pasirinkite macOS, Windows arba Linux")
-        ip = (ip or "").strip()
+        ip = ip.strip()
         if not _valid_ip(ip):
             raise ValueError("Neteisingas IPv4 adresas")
 
@@ -215,11 +158,7 @@ class DeviceRegistry:
             "enabled": True,
             "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         }
-        self._devices.append(device)
-        self._save()
-        if device["hostname"] in self._suppressed:
-            self._suppressed.discard(device["hostname"])
-            self._save_suppressed()
+        self._store([*self._devices, device], self._suppressed - {device["hostname"]})
         logger.info("Pridėtas įrenginys: %s (%s, %s)", device["hostname"], ip, os_type)
         return device
 
@@ -227,11 +166,8 @@ class DeviceRegistry:
         device = self.get(device_id)
         if device is None:
             return False
-        self._devices = [d for d in self._devices if d["id"] != device_id]
-        self._save()
         hostname = device.get("hostname", "")
-        if hostname:
-            self._suppressed.add(hostname)
-            self._save_suppressed()
+        self._store([d for d in self._devices if d["id"] != device_id],
+                    self._suppressed | ({hostname} if hostname else set()))
         logger.info("Pašalintas įrenginys: %s (%s)", device_id, hostname)
         return True

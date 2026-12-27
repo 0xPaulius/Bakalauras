@@ -1,10 +1,9 @@
 """
-Vartotojų saugykla su scrypt slaptažodžių maišomis (/state/users.json).
+Naudotojų saugykla (/state/users.json). Slaptažodžiai saugomi tik kaip scrypt maišos su
+atsitiktine druska.
 
-Pakeičia demonstracinį slaptažodį kode: slaptažodžiai saugomi tik kaip scrypt
-maišos su atsitiktine druska. Rolės: `admin` (keičia įrenginius, atakas, pranešimus)
-ir `viewer` (tik skaitymas). Pirmą kartą sukuriamas admin iš aplinkos kintamųjų
-(DASHBOARD_ADMIN_USER / DASHBOARD_ADMIN_PASSWORD).
+Rolės: `admin` (valdo įrenginius, demonstracines atakas, pranešimus) ir `viewer` (tik skaitymas).
+Pirmą kartą sukuriamas admin iš aplinkos kintamųjų (DASHBOARD_ADMIN_USER / DASHBOARD_ADMIN_PASSWORD).
 """
 from __future__ import annotations
 
@@ -16,16 +15,19 @@ import os
 import secrets
 from pathlib import Path
 
+from app.services.json_file import write_json
+
 logger = logging.getLogger(__name__)
 
 ROLES = ("admin", "viewer")
-# scrypt parametrai (OWASP rekomendacija: N=2**17); mažinami tik testams per env.
+# scrypt parametrai: N=2**15 (32 MiB vienai maišai); kai p=1, OWASP siūlo N=2**17 (128 MiB).
+# Testuose N mažinamas aplinkos kintamuoju SCRYPT_N.
 _SCRYPT_N = int(os.getenv("SCRYPT_N", str(2 ** 15)))
 _SCRYPT_R = 8
 _SCRYPT_P = 1
 _DKLEN = 32
-# scrypt naudoja 128*N*r baitų; maxmem=0 reiškia OpenSSL ribą 32 MiB, o N=2**15
-# jai reikia šiek tiek daugiau, todėl riba nurodoma aiškiai, su atsarga.
+# scrypt naudoja 128*N*r baitų; maxmem=0 reiškia OpenSSL ribą 32 MiB, o kai N=2**15,
+# reikia šiek tiek daugiau, todėl riba nurodoma aiškiai, su atsarga.
 _SCRYPT_MAXMEM = 2 * 128 * _SCRYPT_N * _SCRYPT_R
 
 
@@ -36,52 +38,57 @@ def _hash_password(password: str, salt: bytes) -> str:
 
 
 class UserStore:
-    """Vartotojų CRUD su atominiu rašymu; slaptažodžiai niekada nesaugomi atviru tekstu."""
-
     def __init__(self, path: str | None = None) -> None:
         self.path = Path(path or os.getenv("USERS_DB_PATH", "/state/users.json"))
-        self._mtime: float | None = None
-        self._users: dict[str, dict] = self._load()
+        self._version: tuple[int, int, int] | None = None
+        self._users: dict[str, dict] = {}
+        try:
+            self._users = self._load()
+        except FileNotFoundError:
+            pass
+        except ValueError as exc:
+            damaged = self.path.with_name(f"{self.path.name}.sugadintas")
+            os.replace(self.path, damaged)
+            logger.error("Naudotojų failas sugadintas (%s) ir pervadintas į %s", exc, damaged)
         if not self._users:
             self._bootstrap_admin()
 
+    def _file_version(self) -> tuple[int, int, int]:
+        """Kiekvienas įrašymas sukuria naują failą, o vien laiko žyma dviejų greitų įrašymų gali neatskirti."""
+        stat = self.path.stat()
+        return stat.st_ino, stat.st_mtime_ns, stat.st_size
+
     def _load(self) -> dict[str, dict]:
-        try:
-            self._mtime = self.path.stat().st_mtime
-            return json.loads(self.path.read_text())
-        except (FileNotFoundError, json.JSONDecodeError):
-            return {}
+        self._version = self._file_version()
+        return json.loads(self.path.read_text(encoding="utf-8"))
 
     def _refresh(self) -> None:
         """Perskaito failą, jei jį pakeitė kitas procesas (pvz. manage_users CLI)."""
         try:
-            if self.path.stat().st_mtime != self._mtime:
+            if self._file_version() != self._version:
                 self._users = self._load()
         except FileNotFoundError:
             pass
+        except ValueError as exc:
+            logger.error("Naudotojų failas sugadintas (%s): galioja anksčiau perskaitytos paskyros", exc)
 
     def _save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(self._users, indent=2))
-        os.replace(tmp, self.path)
-        self._mtime = self.path.stat().st_mtime
+        write_json(self.path, self._users)
 
     def _bootstrap_admin(self) -> None:
-        user = os.getenv("DASHBOARD_ADMIN_USER", "admin")
-        password = os.getenv("DASHBOARD_ADMIN_PASSWORD", "admin123")
-        if password == "admin123":
-            logger.warning("DASHBOARD_ADMIN_PASSWORD nenustatytas — naudojamas demonstracinis "
-                           "slaptažodis. Produkcijoje nustatykite stiprų slaptažodį.")
-        self.set_user(user, password, "admin")
-
-    # -- CRUD -----------------------------------------------------------------
+        password = os.getenv("DASHBOARD_ADMIN_PASSWORD")
+        if not password:
+            raise RuntimeError("Nenustatytas DASHBOARD_ADMIN_PASSWORD: be jo negalima sukurti pirmojo "
+                               "administratoriaus")
+        if password == "CHANGE_ME":
+            logger.warning("DASHBOARD_ADMIN_PASSWORD yra pavyzdinė reikšmė CHANGE_ME, pakeiskite slaptažodį")
+        self.set_user(os.getenv("DASHBOARD_ADMIN_USER", "admin"), password, "admin")
 
     def set_user(self, username: str, password: str, role: str = "viewer") -> None:
         if role not in ROLES:
             raise ValueError(f"Neteisinga rolė: {role} (galimos: {', '.join(ROLES)})")
         if not username or not password:
-            raise ValueError("Vartotojo vardas ir slaptažodis privalomi")
+            raise ValueError("Naudotojo vardas ir slaptažodis privalomi")
         salt = secrets.token_bytes(16)
         self._users[username] = {"role": role, "salt": salt.hex(),
                                  "hash": _hash_password(password, salt)}
@@ -95,11 +102,11 @@ class UserStore:
         return False
 
     def list_users(self) -> dict[str, str]:
-        """{vartotojo vardas: rolė} — be maišų."""
+        """{naudotojo vardas: rolė} — be maišų."""
         return {u: rec["role"] for u, rec in self._users.items()}
 
     def role(self, username: str) -> str | None:
-        """Dabartinė vartotojo rolė arba None, jei vartotojo nebėra (įskaitant CLI pakeitimus)."""
+        """Dabartinė naudotojo rolė arba None, jei naudotojo nebėra (įskaitant CLI pakeitimus)."""
         self._refresh()
         rec = self._users.get(username)
         return rec["role"] if rec else None
@@ -109,7 +116,7 @@ class UserStore:
         self._refresh()
         rec = self._users.get(username)
         if not rec:
-            # Vykdome fiktyvų hash, kad atsako laikas neatskleistų ar vartotojas egzistuoja.
+            # Vykdome fiktyvų hash, kad atsako laikas neatskleistų ar naudotojas egzistuoja.
             _hash_password(password, b"0" * 16)
             return None
         candidate = _hash_password(password, bytes.fromhex(rec["salt"]))

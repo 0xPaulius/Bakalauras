@@ -38,11 +38,6 @@ def _parse(value: str) -> datetime.datetime:
     return (dt if dt.tzinfo else dt.replace(tzinfo=UTC)).astimezone(UTC)
 
 
-def _iso(value: str) -> str:
-    """Normalizuoja laiko žymą į ISO UTC."""
-    return _parse(value).isoformat()
-
-
 def _records(path: Path) -> list[dict]:
     """Nuskaito JSON masyvą/objektą arba JSON eilutes (jsonl). `utf-8-sig` — PS 5.1 rašo BOM."""
     text = path.read_text(encoding="utf-8-sig", errors="replace").strip()
@@ -77,8 +72,8 @@ def _interval(rec: dict) -> dict:
         "technique": primary,
         "techniques": techs,
         "name": rec.get("name") or primary,
-        "start": _iso(rec["start"]),
-        "end": _iso(rec["end"]),
+        "start": _parse(rec["start"]).isoformat(),
+        "end": _parse(rec["end"]).isoformat(),
         "host": rec.get("host", ""),
         **{key: rec[key] for key in PASSTHROUGH if key in rec},
     }
@@ -96,10 +91,9 @@ def _norm_host(host: str | None) -> str:
 
 def _attach_defender(intervals: list[dict], detections: list[dict]) -> tuple[list[dict], int]:
     """
-    Kiekvienam intervalui — Defender aptikimų skaičius ir grėsmių pavadinimai. Aptikimas
-    priskiriamas jau prasidėjusiam suderinamo host'o intervalui: pirmenybė tam pačiam
-    (žinomam) host'ui, tada vėliausiai prasidėjusiam — lygiagretus Kali intervalas
-    Windows testo aptikimo nepasiima.
+    Intervalai su Defender aptikimų skaičiumi ir grėsmėmis bei nepriskirtų aptikimų kiekis.
+    Iš kelių tinkamų intervalų pirmenybė tam pačiam (žinomam) host'ui, tada vėliausiai
+    prasidėjusiam — lygiagretus Kali intervalas Windows testo aptikimo nepasiima.
     """
     starts = [_parse(iv["start"]) for iv in intervals]
     hosts = [_norm_host(iv.get("host")) for iv in intervals]

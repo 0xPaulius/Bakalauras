@@ -1,24 +1,14 @@
-////////////////////////////////////////////////////////////////////
-// Galinių įrenginių (endpoint) žurnalų priėmimo šliuzas
-// docker compose --profile endpoints up -d
+// Telemetrijos priėmimo mazgas: Windows agentai įvykius siunčia Loki push API per mTLS, o pats Loki
+// lieka vidiniame tinkle.
 //
-// Endpoint'ų Alloy agentai (Windows: Security, Sysmon, PowerShell) siunčia
-// Loki push API į :3500 per TLS su kliento sertifikatu (mTLS). Pats Loki lieka
-// vidiniame tinkle.
-//
-// client_ca_file yra ne CA, o leidžiamų kliento sertifikatų sąrašas (clients.pem):
-// priimami tik jame esantys sertifikatai, net ir tos pačios CA pasirašytas, bet
-// neįtrauktas atmetamas TLS lygyje. Atšaukimas = tools/gen-certs.sh revoke <vardas>.
-// Sąrašas skaitomas tik paleidžiant: docker compose restart alloy-gateway.
-// Sąrašo CN šliuzas parodo kiekvienam besijungiančiam — vardai turi būti neutralūs.
-//
-// Etikečių allowlist'as apsaugo Loki atmintį ir detektorių:
-//   - priimami tik endpoint job'ai (windows, linux_endpoint) — agentas negali
-//     „apsimesti" syslog srautu, kurį skaito taisyklės;
-//   - paliekamos tik mažo kardinalumo etiketės job, host, channel.
-// Sertifikatai: tools/gen-certs.sh
-////////////////////////////////////////////////////////////////////
+// client_ca_file nurodo ne CA, o leidžiamų kliento sertifikatų sąrašą (clients.pem), kurį tvarko
+// tools/gen-certs.sh. Į sąrašą neįtrauktas sertifikatas atmetamas, net jei jį pasirašė ta pati CA.
+// Sąrašas perskaitomas tik paleidžiant mazgą (docker compose restart alloy-gateway). Sertifikatų vardus
+// (CN) mato kiekvienas, kas prie mazgo jungiasi, todėl jie turi būti neutralūs.
 
+// Priimami tik kompiuterių srautai, kad agentas negalėtų apsimesti syslog srautu, kurį skaito taisyklės.
+// Paliekamos tik etiketės, turinčios nedaug skirtingų reikšmių, nes kiekvienas jų derinys Loki sukuria
+// atskirą srautą.
 loki.relabel "endpoint_allowlist" {
 	forward_to = []
 
@@ -47,7 +37,7 @@ loki.source.api "endpoints" {
 		}
 	}
 
-	// Endpoint'o įvykio laikas (ne gavimo laikas) — vertinimui ir koreliacijai.
+	// Išsaugomas įvykio, o ne gavimo laikas: pagal jį įvykiai siejami tarpusavyje ir vertinami.
 	use_incoming_timestamp = true
 	relabel_rules          = loki.relabel.endpoint_allowlist.rules
 	forward_to             = [loki.write.local.receiver]

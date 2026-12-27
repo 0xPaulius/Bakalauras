@@ -1,25 +1,18 @@
-####################################################################
-# Syslog per TLS (RFC 5425 prievadas 6514)
-#
-# Įjungimas:
+# Syslog per TLS (RFC 5425, 6514 prievadas). setup-collector.sh jį įjungia pats, o rankiniu būdu:
 #   tools/gen-certs.sh ca
 #   tools/gen-certs.sh server <kolektoriaus IP/DNS>
 #   cp config/syslog-ng/conf.d/tls.conf.example config/syslog-ng/conf.d/tls.conf
 #   docker compose restart syslog-ng
 #
-# Serveris autentifikuojasi sertifikatu, srautas šifruojamas. Kliento
-# sertifikatų nereikalaujama (optional-untrusted) — rsyslog/syslog-ng klientams
-# užtenka CA failo. Tinklo įrenginiai, nepalaikantys TLS (pvz. MikroTik
-# RouterOS), toliau siunčia per UDP/TCP 514.
-#
-# Naudoja d_all / d_security / d_errors ir filtrus iš syslog-ng.conf.
-####################################################################
+# Kliento sertifikato nereikalaujama (optional-untrusted): rsyslog ir syslog-ng klientams pakanka CA
+# failo, pagal kurį jie patikrina serverį. TLS nepalaikantys įrenginiai siunčia per UDP arba TCP 514.
 
 source s_tls {
     network(
         ip("0.0.0.0")
         port(6514)
-        transport("tls")
+        transport("auto")  # pranešimo pabaigą nurodo nauja eilutė arba ilgis prieš pranešimą (RFC 5425)
+        flags(syslog-protocol, no-piggyback-errors)
         tls(
             key-file("/etc/syslog-ng/tls/collector.key")
             cert-file("/etc/syslog-ng/tls/collector.crt")
@@ -29,6 +22,7 @@ source s_tls {
     );
 };
 
+# Paskirtys ir filtrai aprašyti syslog-ng.conf.
 log { source(s_tls); destination(d_all); };
 log { source(s_tls); filter(f_security); destination(d_security); };
 log { source(s_tls); filter(f_error); destination(d_errors); };

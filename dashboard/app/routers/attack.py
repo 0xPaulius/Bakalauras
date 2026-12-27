@@ -1,8 +1,5 @@
 """
 MITRE ATT&CK aprėpties API maršrutas.
-
-Sujungia detektoriaus attack_catalog.json su alertų istorijoje matytais tipais —
-rodo, kurios technikos padengtos taisyklėmis ir kurios realiai suveikė.
 """
 from __future__ import annotations
 

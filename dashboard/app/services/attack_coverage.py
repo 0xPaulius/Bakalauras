@@ -1,19 +1,12 @@
 """
-MITRE ATT&CK aprėpties skaičiavimas dashboard'ui.
-
-Vienas šaltinis — anomaly-detector startuojant įrašytas /data/attack_catalog.json
-(katalogas, technikų metaduomenys, vertinimo technikų rinkinys). Dashboard jį skaito
-iš bendro volume ir sujungia su alertų istorijoje realiai matytais tipais, kad parodytų:
-  - kurios technikos turi taisyklę (has_rule),
-  - kurios technikos realiai suveikė (detected).
+MITRE ATT&CK aprėptis: detektoriaus paleidimo metu įrašytas katalogas (/data/attack_catalog.json)
+sujungiamas su įspėjimų istorija. Taip matyti, kurios technikos turi taisyklę (`has_rule`) ir
+kurios jau aptiktos (`detected`).
 """
 from __future__ import annotations
 
 import json
-import logging
 import os
-
-logger = logging.getLogger(__name__)
 
 ATTACK_CATALOG_PATH = os.getenv(
     "ATTACK_CATALOG_PATH",
@@ -24,16 +17,16 @@ ATTACK_CATALOG_PATH = os.getenv(
 
 def _load_catalog() -> dict:
     try:
-        return json.loads(open(ATTACK_CATALOG_PATH).read())
-    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        with open(ATTACK_CATALOG_PATH, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
         return {}
 
 
 def coverage(seen_alert_types: set[str]) -> dict:
     """
-    ATT&CK aprėptis pagal vertinimo technikų rinkinį (lab_technique_set).
-    Grąžina matricą pagal taktiką; `detected` — ar techniką iškėlė bent vienas matytas alert_type.
-    Jei katalogo failo nėra (detektorius nepaleistas) — grąžina tuščią, su `available=False`.
+    Vertinimo technikų rinkinio (`lab_technique_set`) aprėptis. Kol detektorius dar nepaleistas,
+    katalogo failo nėra: grąžinama tuščia aprėptis su `available=False`.
     """
     cat = _load_catalog()
     catalog: dict[str, list[str]] = cat.get("catalog", {})

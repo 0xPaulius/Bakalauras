@@ -1,6 +1,6 @@
-// Anomalijų puslapis: srauto grafikas, įspėjimai pagal tipą, chronologija, raw logai.
+// Anomalijų puslapis: srauto grafikas, įspėjimai pagal tipą, chronologija, žurnalo įrašai.
 
-import { el, setText } from "../dom.js";
+import { el, emptyRow, setText } from "../dom.js";
 import { state } from "../state.js";
 import { alertExpl, alertTitle, t } from "../i18n.js";
 import { alertRow, sevBadge } from "../alert-dialog.js";
@@ -8,11 +8,11 @@ import { alertsPerInterval, alertMatchesDevice, worstSeverity } from "../alert-w
 import { filteredAlerts, updateSearchUI } from "../shell.js";
 import { applyAxes, timeLabels, forget, themeOptions, token, track } from "../charts.js";
 import { logLineClass, numFmt } from "../format.js";
+import { fillDeviceSelect } from "./device-meta.js";
 
-// main.js duomenų įkėlimo funkcijos (puslapiai main.js neimportuoja).
-let ctx = {};
+let ctx = {};   // main.js funkcijos, gaunamos per init()
 
-export function renderAnomaliesPage() {
+export function render() {
   updateSearchUI();
   renderPulseChart();
   renderAlertTypes();
@@ -102,7 +102,6 @@ export function renderPulseChart() {
   track(state.pulseChart, restylePulseChart);
 }
 
-// Taškas raudonas, kai tame intervale buvo alertas; spalvos — iš temos.
 function restylePulseChart(chart, o) {
   const ok = token("--ok");
   const crit = token("--crit");
@@ -111,8 +110,7 @@ function restylePulseChart(chart, o) {
   applyAxes(chart, o);
 }
 
-// Įspėjimų tipai pagal dažnumą: kiek kartų tipas pasikartojo tarp rodomų įspėjimų ir aukščiausias
-// tikrasis tų įspėjimų lygis (ne fiksuota tipo „rizika", kuri prieštaravo eilutėms žemiau).
+// Tipai pagal dažnumą tarp rodomų įspėjimų ir aukščiausias tų įspėjimų lygis.
 function renderAlertTypes() {
   const tbody = el("alert-types-table");
   if (!tbody) return;
@@ -125,13 +123,7 @@ function renderAlertTypes() {
   const types = Object.entries(byType).sort((a, b) => b[1].length - a[1].length);
 
   if (!types.length) {
-    const tr = document.createElement("tr");
-    const td = document.createElement("td");
-    td.colSpan = 3;
-    td.className = "empty";
-    td.textContent = t("no_events");
-    tr.appendChild(td);
-    tbody.appendChild(tr);
+    emptyRow(tbody, 3, t("no_events"));
     return;
   }
 
@@ -161,13 +153,7 @@ function renderChronology() {
 
   const alerts = filteredAlerts();
   if (!alerts.length) {
-    const tr = document.createElement("tr");
-    const td = document.createElement("td");
-    td.colSpan = 6;
-    td.className = "empty";
-    td.textContent = t("no_events");
-    tr.appendChild(td);
-    tbody.appendChild(tr);
+    emptyRow(tbody, 6, t("no_events"));
     return;
   }
   alerts.forEach(a => tbody.appendChild(alertRow(a)));
@@ -175,7 +161,7 @@ function renderChronology() {
 
 function toggleShowAllAlerts() {
   state.showAllAlerts = !state.showAllAlerts;
-  renderAnomaliesPage();
+  render();
 }
 
 function onLogsHostChange() {
@@ -186,25 +172,10 @@ function onLogsHostChange() {
 
 export function populateLogsHostSelect() {
   const sel = el("logs-host-select");
-  if (!sel) return;
-  const cur = state.logsHost;
-  sel.textContent = "";
-  const optAll = document.createElement("option");
-  optAll.value = "";
-  optAll.textContent = t("dev_all");
-  sel.appendChild(optAll);
-  state.devices.forEach(d => {
-    const o = document.createElement("option");
-    o.value = d.hostname;
-    o.textContent = d.ip ? `${d.name} (${d.ip})` : d.name;
-    sel.appendChild(o);
-  });
-  sel.value = cur;
-  if (sel.value !== cur) { state.logsHost = ""; sel.value = ""; }
+  if (sel) state.logsHost = fillDeviceSelect(sel, state.logsHost);
 }
 
 function logMatchesQuery(l, q) {
-  if (!q) return true;
   return [l.line, l.host, l.program, l.severity]
     .some(f => String(f || "").toLowerCase().includes(q));
 }
@@ -238,5 +209,3 @@ export function init(context) {
   el("logs-host-select")?.addEventListener("change", onLogsHostChange);
   el("logs-refresh-btn")?.addEventListener("click", () => ctx.loadRawLogs());
 }
-
-export const render = renderAnomaliesPage;

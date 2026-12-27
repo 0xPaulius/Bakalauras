@@ -12,7 +12,7 @@ atkartojamam vertinimui per loki-eval (atkartojamas RQ1/RQ2 scoringas be VM).
   5. parašo eval meta.json (attack_intervals + attack_event_times iš intervalų),
      tad `python -m evaluation run/score --dataset <dataset>` veikia iš karto.
 
-Loki pasiekiamas tik Docker tinkle, todėl skriptas leidžiamas evaluator konteineryje
+Loki pasiekiamas tik Docker tinkle, todėl scenarijus vykdomas evaluator konteineryje
 (numatytieji --live-loki/--eval-loki/--results/--datasets tinka jam):
 
   docker compose --profile eval run --rm -v "$PWD/lab:/lab:ro" --entrypoint python evaluator \
@@ -28,8 +28,8 @@ eksportuotų įrašų skaičius pagal job nesutampa su paties Loki `count_over_t
 šį patikrinimą išjungia). Kiekvienam job'ui išvedamas įrašų skaičius ir didžiausia pertrauka
 (meta.json `coverage`).
 
-Pastaba: lab duomenys neturi eilučių lygmens žymių, tad „tiesa" cikle yra
-intervalo persidengimas — attack_event_times gaunami tolygiai imant intervalą.
+Pastaba: laboratorijos duomenų eilutės atskirai nepažymėtos, todėl ciklas laikomas atakos ciklu, kai jo
+langas persidengia su atakos intervalu (attack_event_times — tolygiai paimtos intervalo laiko žymos).
 """
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ GAP_WARN_S = 600   # ilgesnė pertrauka viename job'e — tikėtina, agentas ar 
 
 def _parse(ts: str) -> datetime.datetime:
     """Failo laiko žyma -> UTC (be zonos = UTC, kaip collect_ground_truth.py)."""
-    dt = datetime.datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    dt = datetime.datetime.fromisoformat(ts)
     return (dt if dt.tzinfo else dt.replace(tzinfo=UTC)).astimezone(UTC)
 
 
@@ -66,7 +66,7 @@ def _window_time(ts: str) -> datetime.datetime:
     """--start/--end: ISO 8601 su zona. Laikas be zonos host'e (Europe/Vilnius) ir evaluator
     konteineryje (UTC) reikštų skirtingus momentus, todėl atmetamas."""
     try:
-        dt = datetime.datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        dt = datetime.datetime.fromisoformat(ts)
     except ValueError:
         raise argparse.ArgumentTypeError(f"ne ISO 8601 laikas: {ts}") from None
     if dt.tzinfo is None:
@@ -92,9 +92,8 @@ def fetch_window(loki: str, start: datetime.datetime, end: datetime.datetime,
     """
     Ištraukia visus įrašus [start,end) žingsniuojant po `step_minutes`.
 
-    Atsakymas su `limit` įrašų yra nukirptas, o nukirptas atsakymas nėra pirmieji N įrašų pagal
-    laiką tarp visų srautų (2026-11-19 gyvame Loki 3.4 jame trūko 153 Security įrašų, senesnių
-    už naujausią atsakymo laiką), todėl nuo jo netęsiama: atkarpa dalijama pusiau, kol telpa.
+    Atsakymas su `limit` įrašų yra nukirptas, ir jame nebūtinai yra pirmieji N įrašų pagal laiką
+    tarp visų srautų (pvz., Loki 3.4), todėl nuo jo netęsiama: atkarpa dalijama pusiau, kol telpa.
     Ta pati eilutė tuo pačiu laiku skirtinguose srautuose (job="syslog" ir job="errors") yra
     du įrašai — detektorius skaito abu.
     """
@@ -149,8 +148,8 @@ def _counted_interval(start: datetime.datetime, end: datetime.datetime) -> tuple
 def count_by_job(loki: str, start: datetime.datetime, end: datetime.datetime) -> dict[str, int]:
     """
     Paties Loki suskaičiuoti lango įrašai pagal job (momentinė metrikos užklausa, be eilučių ribos).
-    `count_over_time(...[d])` laiku t apima (t - d, t] (patikrinta su Loki 3.4), todėl
-    t = pabaiga - 1 ns duoda tą patį [pradžia, pabaiga), kurį eksportuoja `fetch_window`.
+    `count_over_time(...[d])` laiku t apima (t - d, t], todėl t = pabaiga - 1 ns duoda tą patį
+    [pradžia, pabaiga), kurį eksportuoja `fetch_window`.
     """
     _, span_ms = _counted_interval(start, end)
     if span_ms == 0:                 # langas < 1 ms: `[0ms]` nėra LogQL trukmė, lyginti nėra ko
@@ -197,7 +196,7 @@ def push(eval_loki: str, rows: list[tuple[int, dict, str]], dataset: str,
 
 
 def sample_times(intervals: list[dict], every_seconds: int = 30) -> list[float]:
-    """Intervalus paverčia atskiromis „atakos" laiko žymomis (tick tiesai metrics.py)."""
+    """Intervalus paverčia atskiromis „atakos“ laiko žymomis, pagal kurias metrics.py nustato atakų ciklus."""
     times: list[float] = []
     for iv in intervals:
         start, end = _parse(iv["start"]).timestamp(), _parse(iv["end"]).timestamp()
@@ -234,7 +233,7 @@ def coverage(rows: list[tuple[int, dict, str]], start: datetime.datetime,
              end: datetime.datetime) -> dict[str, dict]:
     """
     Kiekvienam job'ui — įrašų skaičius ir didžiausia pertrauka sekundėmis, įskaitant lango
-    kraštus: be atakų lange nutilęs agentas kitaip atrodytų kaip „nėra klaidingų alertų".
+    kraštus: lange be atakų nutilęs agentas kitaip atrodytų kaip „nėra klaidingų įspėjimų“.
     """
     times: dict[str, list[int]] = {}
     for ts_ns, labels, _ in rows:
@@ -301,7 +300,7 @@ def _parse_args(ap: argparse.ArgumentParser, argv: list[str] | None) -> argparse
     ap.add_argument("--ground-truth", help="lab/collect_ground_truth.py išvestis (atakų intervalai)")
     ap.add_argument("--start", type=_window_time,
                     help="lango pradžia, ISO 8601 su zona (Z arba +02:00); kartu su --end pakeičia "
-                         "langą iš intervalų (be pad), pvz. be atakų (FPR) langui")
+                         "langą iš intervalų (be pad), pvz., langui be atakų (FPR)")
     ap.add_argument("--end", type=_window_time, help="lango pabaiga, ISO 8601 su zona")
     ap.add_argument("--live-loki", default=os.getenv("LIVE_LOKI", "http://loki:3100"))
     ap.add_argument("--eval-loki", default=os.getenv("LOKI_URL", "http://loki-eval:3100"))

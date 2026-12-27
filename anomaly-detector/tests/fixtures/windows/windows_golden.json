@@ -1,5 +1,4 @@
 {
-  "captured_with": "schema-derived (Microsoft/Sysmon EventData Data names), Alloy loki.source.windowsevent format v1.20.1 — re-capture from lab VM when available",
   "cases": [
     {
       "name": "4625_failed_logon",

@@ -2,13 +2,13 @@
 # Paruošia Linux taikinį laboratorijai: sshd (su nesėkmingų bandymų žurnalu), tada
 # onboarding/linux/setup.sh — rsyslog + auditd per TLS (6514) į kolektorių. Debian/Ubuntu, RHEL.
 #
-#   sudo COLLECTOR=192.168.122.1 CA_FILE=/etc/ssl/certs/kursinis-ca.crt ./provision.sh
+#   sudo COLLECTOR=192.168.122.1 CA_FILE=/etc/ssl/certs/bakalauras-ca.crt ./provision.sh
 #
 # CA sertifikatą (certs/ca.crt) nukopijuokite į šį VM ir nurodykite CA_FILE. Šalia lab/ turi
 # būti ir onboarding/ (kaip repozitorijoje).
 set -euo pipefail
 COLLECTOR="${COLLECTOR:?Nurodykite COLLECTOR=<kolektoriaus IP>}"
-CA_FILE="${CA_FILE:-/etc/ssl/certs/kursinis-ca.crt}"
+CA_FILE="${CA_FILE:-/etc/ssl/certs/bakalauras-ca.crt}"
 [[ $EUID -eq 0 ]] || { echo "Paleiskite kaip root"; exit 1; }
 
 if command -v apt-get >/dev/null; then

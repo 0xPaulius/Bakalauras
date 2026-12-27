@@ -1,6 +1,6 @@
 // Puslapio rėmas: navigacija, sistemos būklė, paieška.
 
-import { el, setText } from "./dom.js";
+import { el, iconSpan, setText } from "./dom.js";
 import { state } from "./state.js";
 import { alertTitle, serverText, serviceLabel, t } from "./i18n.js";
 import { applyTheme } from "./charts.js";
@@ -18,13 +18,13 @@ export function initNavigation(enter) {
   showPage(routeFromHash());
 }
 
-// route — puslapis („devices") arba įrenginys („devices/self").
+// route — puslapis („devices“) arba įrenginys („devices/self“).
 export function navigate(route) {
   if (location.hash === "#" + route) showPage(routeFromHash());
   else location.hash = route;
+  window.scrollTo(0, 0);
 }
 
-// #puslapis arba #devices/<įrenginio raktas>.
 function routeFromHash() {
   const [page, ...rest] = location.hash.slice(1).split("/");
   if (!PAGES.includes(page)) return { page: "dashboard", sub: "" };
@@ -44,13 +44,12 @@ function showPage({ page, sub }) {
   onEnter(page);
 }
 
-// Viršutinės juostos kelias („Įrenginiai" arba „Įrenginiai › MacBook").
+// Puslapio antraštė („Įrenginiai“ arba „Įrenginiai / MacBook“).
 export function setCrumb(text) {
   setText("crumb-page", text);
 }
 
-// Temos jungiklis: <html data-theme>, išsaugoma naršyklėje; grafikai perpiešiami iš karto.
-export function initTheme(onChange = () => {}) {
+export function initTheme(onChange) {
   el("theme-btn")?.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
     document.documentElement.dataset.theme = next;
@@ -71,7 +70,7 @@ function paintThemeButton() {
   btn.title = t(light ? "theme_dark" : "theme_light");
 }
 
-// Ctrl/Cmd+K — į paiešką; Esc paieškoje — išvalyti.
+// Ctrl/Cmd+K — į paiešką; Esc uždaro atvirą dialogą, o paieškos lauke — išvalo paiešką.
 export function initShortcuts(clearSearch) {
   document.addEventListener("keydown", e => {
     const search = el("search-input");
@@ -110,47 +109,35 @@ export function setNavCount(n) {
   badge.classList.toggle("hidden", !(n > 0));
 }
 
-export function showBanner(kind, text, retry) {
+export function showBanner(text, retry) {
   const box = el("app-banner");
   if (!box) return;
-  box.className = `banner is-${kind}`;
+  box.className = "banner is-error";
   while (box.firstChild) box.removeChild(box.firstChild);
-  const icon = document.createElement("span");
-  icon.className = "material-symbols-outlined";
-  icon.textContent = kind === "error" ? "error" : "info";
   const msg = document.createElement("span");
   msg.className = "flex-1";
   msg.textContent = text;
-  box.append(icon, msg);
-  if (retry) {
-    const again = document.createElement("button");
-    again.className = "btn";
-    again.textContent = t("retry");
-    again.addEventListener("click", () => { hideBanner(); retry(); });
-    box.append(again);
-  }
+  const again = document.createElement("button");
+  again.className = "btn";
+  again.textContent = t("retry");
+  again.addEventListener("click", () => { hideBanner(); retry(); });
   const close = document.createElement("button");
   close.className = "btn btn-icon";
   close.title = t("close");
-  const x = document.createElement("span");
-  x.className = "material-symbols-outlined";
-  x.textContent = "close";
-  close.append(x);
+  close.append(iconSpan("close"));
   close.addEventListener("click", hideBanner);
-  box.append(close);
+  box.append(iconSpan("error"), msg, again, close);
 }
 
 export function hideBanner() {
   el("app-banner")?.classList.add("hidden");
 }
 
-// Sistemos būklė viršutinėje juostoje (tekstas, spalva — tik esant problemai);
-// kiekvienos paslaugos būsena — užuominoje (title).
 export function renderHealth() {
   const { overall, services } = state.health;
   const badgeEl = el("health-badge");
   if (!badgeEl) return;
-  // Tai log kanalo būklė, ne saugumo įvertinimas (todėl „Sistema veikia", o ne „Saugi").
+  // Tai žurnalų rinkimo būklė, ne saugumo įvertinimas, todėl „Sistema veikia“, o ne „Saugi“.
   const level = ["ok", "warning", "critical"].includes(overall) ? overall : "unknown";
   badgeEl.textContent = t("health_" + level);
   badgeEl.className = `app-health is-${level}`;
@@ -159,7 +146,6 @@ export function renderHealth() {
 }
 
 function alertMatchesQuery(a, q) {
-  if (!q) return true;
   const fields = [
     alertTitle(a.alert_type, a.title || ""),
     a.source_ip || "",
@@ -176,9 +162,8 @@ export function filteredAlerts() {
   return q ? src.filter(a => alertMatchesQuery(a, q)) : src;
 }
 
-// Įrenginių skiltis: tik aktyvūs (logai per 5 min), nebent pažymėta „Rodyti neaktyvius". Tvarka pastovi —
-// šis serveris, realūs, demonstraciniai, toliau pagal vardą — kad mazgai ir eilutės nešokinėtų keičiantis
-// gyvam logų skaičiui (serveris rikiuoja pagal jį).
+// Serveris rikiuoja pagal dabartinį įrašų skaičių; čia tvarka pastovi (šaltinis, tada vardas), kad žemėlapio
+// mazgai ir lentelės eilutės nešokinėtų.
 const DEVICE_SOURCE_ORDER = { self: 0, discovered: 1, registered: 2 };
 
 export function visibleDevices(list = state.devices) {
@@ -197,10 +182,7 @@ export function filteredDevices() {
   );
 }
 
-// Lietuviška daiktavardžių linksniavimas pagal kiekį.
-// 1, 21, 31, ... → "rezultatas" (vienaskaita)
-// 0, 10-19, 20, ... → "rezultatų" (kilmininkas)
-// 2-9, 22-29, ... → "rezultatai" (daugiskaita)
+// Daiktavardžio forma pagal skaičių: 1, 21 rezultatas; 2–9, 22–29 rezultatai; 0, 10–20 rezultatų.
 function ltResultsWord(n) {
   const last2 = n % 100;
   const last = n % 10;
@@ -223,11 +205,7 @@ export function updateSearchUI() {
     return;
   }
 
-  let count = 0;
-  if (state.page === "anomalies") count = filteredAlerts().length;
-  else if (state.page === "devices") count = visibleDevices(filteredDevices()).length;
-  else count = filteredAlerts().length;
-
+  const count = state.page === "devices" ? visibleDevices(filteredDevices()).length : filteredAlerts().length;
   countEl.textContent = state.lang === "lt"
     ? `${count} ${ltResultsWord(count)}`
     : `${count} result${count === 1 ? "" : "s"}`;

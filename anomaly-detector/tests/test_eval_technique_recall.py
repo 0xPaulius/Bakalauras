@@ -1,5 +1,5 @@
 """
-RQ2 per-technika recall: alertų epizodai, priskyrimas vienam intervalui, tikslus /
+RQ2 per-technika recall: įspėjimų epizodai, priskyrimas vienam intervalui, tikslus /
 dalinis technikos atitikimas, neįvertinami testai ir Clopper–Pearson intervalai.
 """
 from __future__ import annotations
@@ -34,7 +34,7 @@ def _alert(techs, alert_type="win_account_created", key=None, sample=None,
 
 
 def _ticks(minutes: int, schedule: dict[int, list[dict]]) -> list[dict]:
-    """Vienas ciklas per minutę; schedule: minutė -> tame cikle esantys (raw) alertai."""
+    """Vienas ciklas per minutę; schedule: minutė -> tame cikle esantys (raw) įspėjimai."""
     return [{"t": _at(m), "raw": schedule.get(m, []), "new": []} for m in range(minutes)]
 
 
@@ -44,7 +44,7 @@ def _row(result: dict, tech: str) -> dict:
 
 def test_repeated_raw_alert_is_credited_only_where_its_episode_starts():
     # Detektorius kas ciklą perskaito 5 min langą, tad vienas 4732 įvykis duoda tą patį
-    # raw alertą 5 ciklus iš eilės. Jis neturi įskaityti vėlesnio tos pačios technikos testo.
+    # raw įspėjimą 5 ciklus iš eilės. Jis neturi įskaityti vėlesnio tos pačios technikos testo.
     alert = _alert(["T1098"], "win_admin_group_add", key="S-1-5-21-1001", sample="ev-a")
     ticks = _ticks(20, {m: [alert] for m in range(1, 6)})
     result = metrics.technique_recall(
@@ -55,7 +55,7 @@ def test_repeated_raw_alert_is_credited_only_where_its_episode_starts():
 
 
 def test_tail_after_interval_end_stops_at_next_interval_start():
-    # Antro testo alertas (m=3) patenka į pirmo testo +5 min uodegą, bet priklauso antrajam.
+    # Antro testo įspėjimas (m=3) patenka į pirmo testo +5 min uodegą, bet priklauso antrajam.
     alert = _alert(["T1136.001"], key="AtomicUser2", sample="ev-b")
     ticks = _ticks(20, {m: [alert] for m in range(3, 8)})
     result = metrics.technique_recall(
@@ -86,7 +86,7 @@ def test_new_event_with_same_key_starts_a_new_episode():
 
 
 def test_aggregation_alert_with_growing_count_is_one_episode():
-    # Agregacinio alerto details (attempts) auga kas ciklą — tai vis tiek tas pats epizodas.
+    # Agreguojančios taisyklės įspėjimo details (attempts) auga kas ciklą — tai vis tiek tas pats epizodas.
     schedule = {m: [_alert(["T1110.001"], "win_failed_logon_bruteforce", ip="-",
                            details={"attempts": 5 + m})] for m in range(1, 7)}
     result = metrics.technique_recall(
@@ -159,7 +159,7 @@ def test_parent_alert_for_sub_technique_is_partial_not_a_hit():
         ticks, window_s=300)
     spray, brute, ps = (_row(result, t) for t in ("T1110.003", "T1110", "T1059.001"))
     assert spray["detected_mapped"] == 0 and spray["detected_partial"] == 1
-    assert brute["detected_mapped"] == 1          # alertas tikslesnis už ground truth
+    assert brute["detected_mapped"] == 1          # įspėjimas tikslesnis už ground truth
     assert ps["detected_mapped"] == 0 and ps["detected_partial"] == 0 and ps["detected"]
 
 

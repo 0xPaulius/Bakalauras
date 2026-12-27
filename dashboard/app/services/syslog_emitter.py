@@ -1,14 +1,10 @@
 """
-Syslog siuntiklis — generuoja demonstracinį srautą tiesiai į syslog-ng.
+Syslog siuntiklis: demonstracinį srautą ir atakas siunčia tiesiai į syslog-ng.
 
-Formatas — standartinis BSD syslog per UDP, tad
-syslog-ng / Alloy / anomaly-detector apdoroja jį lygiai taip pat:
+Formatas — standartinis BSD syslog per UDP, todėl syslog-ng, Alloy ir anomaly-detector
+apdoroja jį lygiai taip pat kaip įrenginių žurnalus:
 
     <pri>MMM dd HH:MM:SS HOST program: message
-
-- Normalus srautas generuojamas pagal įrenginio OS tipą.
-- Demonstracinė ataka (SSH brute-force + ugniasienės DROP banga) siunčiama
-  asinchroniškai, kad API atsakytų iškart. Ją aptinka tikras anomaly-detector.
 """
 from __future__ import annotations
 
@@ -29,6 +25,9 @@ _FACILITIES = {"kern": 0, "user": 1, "mail": 2, "daemon": 3, "auth": 4, "syslog"
 _SEVERITIES = {"emerg": 0, "alert": 1, "crit": 2, "err": 3, "warning": 4, "notice": 5, "info": 6, "debug": 7}
 
 _BRUTE_USERS = ["admin", "root", "test", "user", "oracle", "postgres", "deploy", "ubuntu", "pi", "guest"]
+_SSH_ATTEMPTS = 15      # taisyklės riba: 5 nesėkmės iš vieno IP per 5 min
+_FIREWALL_DROPS = 60    # taisyklės riba: daugiau kaip 50 per 5 min
+_ERROR_LINES = 12
 
 # Normalaus srauto šablonai pagal OS: (program, facility, severity, message_template).
 # {ip} pakeičiamas įrenginio IP adresu.
@@ -77,32 +76,21 @@ _NORMAL_TEMPLATES: dict[str, list[tuple[str, str, str, str]]] = {
 
 
 def syslog_priority(facility: str, severity: str) -> int:
-    """Apskaičiuoja syslog priority (PRI) reikšmę."""
     return _FACILITIES.get(facility, 1) * 8 + _SEVERITIES.get(severity, 6)
 
 
-def build_syslog_line(
-    host: str,
-    facility: str,
-    severity: str,
-    program: str,
-    message: str,
-    when: datetime.datetime | None = None,
-) -> str:
+def build_syslog_line(host: str, facility: str, severity: str, program: str, message: str) -> str:
     """Sudaro vieną BSD syslog eilutę (be PID)."""
     pri = syslog_priority(facility, severity)
-    timestamp = (when or datetime.datetime.now()).strftime("%b %d %H:%M:%S")
+    timestamp = datetime.datetime.now().strftime("%b %d %H:%M:%S")
     return f"<{pri}>{timestamp} {host} {program}: {message}"
 
 
 class SyslogEmitter:
-    """UDP syslog siuntiklis su atskira normaliojo srauto ir atakų logika."""
-
     def __init__(self, host: str = SYSLOG_HOST, port: int = SYSLOG_PORT) -> None:
         self.host = host
         self.port = port
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        # Saugome nuorodas į fonines užduotis, kad jų nepašalintų GC.
         self._tasks: set[asyncio.Task] = set()
 
     def _send_line(self, line: str) -> None:
@@ -111,29 +99,21 @@ class SyslogEmitter:
         except OSError as exc:
             logger.warning("Syslog siuntimo klaida: %s", exc)
 
-    # -- Normalus srautas -----------------------------------------------------
-
-    def emit_normal_for_device(self, device: dict, count: int = 1) -> int:
-        """Išsiunčia `count` normalių logų vienam įrenginiui. Grąžina išsiųstų kiekį."""
+    def emit_normal_for_device(self, device: dict, count: int = 1) -> None:
+        """Išsiunčia `count` įprastų žurnalo eilučių vieno įrenginio vardu."""
         templates = _NORMAL_TEMPLATES.get(device.get("os", ""), _NORMAL_TEMPLATES["macos"])
         host = device.get("hostname", "device")
         ip = device.get("ip", "0.0.0.0")
-        sent = 0
         for _ in range(count):
             program, facility, severity, message_tmpl = random.choice(templates)
             self._send_line(build_syslog_line(host, facility, severity, program, message_tmpl.format(ip=ip)))
-            sent += 1
-        return sent
 
-    # -- Demonstracinis scenarijus --------------------------------------------
-
-    async def _ssh_bruteforce(self, target_host: str, attacker_ip: str, intensity: int) -> None:
-        """SSH brute-force banga prieš įrenginį (≥3 skirtingi ir „invalid" vartotojai)."""
-        for i in range(intensity):
+    async def _ssh_bruteforce(self, target_host: str, attacker_ip: str) -> None:
+        for i in range(_SSH_ATTEMPTS):
             user = random.choice(_BRUTE_USERS)
             port = random.randint(40000, 65535)
-            # Dalis bandymų su neegzistuojančiu vartotoju → suveikia ir invalid_user_scan.
-            # Kaip tikras OpenSSH: pirma „Invalid user ...", po to „Failed password for invalid user ...".
+            # Dalis bandymų su neegzistuojančiu naudotoju → suveikia ir invalid_user_scan.
+            # Kaip tikras OpenSSH: pirma „Invalid user ...“, po to „Failed password for invalid user ...“.
             invalid = i % 2 == 0
             if invalid:
                 self._send_line(build_syslog_line(
@@ -147,9 +127,8 @@ class SyslogEmitter:
             ))
             await asyncio.sleep(0.05)
 
-    async def _firewall_drop_wave(self, router_host: str, router_ip: str, attacker_ip: str, count: int) -> None:
-        """Ugniasienės DROP banga (port scan) ant maršrutizatoriaus."""
-        for _ in range(count):
+    async def _firewall_drop_wave(self, router_host: str, router_ip: str, attacker_ip: str) -> None:
+        for _ in range(_FIREWALL_DROPS):
             port = random.randint(1, 65535)
             self._send_line(build_syslog_line(
                 router_host, "kern", "warning", "firewall",
@@ -158,34 +137,21 @@ class SyslogEmitter:
             ))
             await asyncio.sleep(0.02)
 
-    async def _error_burst(self, host: str, count: int) -> None:
-        """Trumpas klaidų šuolis web serveryje (suveikia high_error_rate)."""
+    async def _error_burst(self, host: str) -> None:
         errors = [
             ("nginx",   "connect() failed (111: Connection refused) while connecting to upstream"),
             ("php-fpm", "pool www: server reached max_children setting (10)"),
             ("nginx",   "upstream timed out (110: Connection timed out) while reading response header"),
         ]
-        for _ in range(count):
+        for _ in range(_ERROR_LINES):
             program, message = random.choice(errors)
             self._send_line(build_syslog_line(host, "daemon", "err", program, message))
             await asyncio.sleep(0.05)
 
-    async def _run_scenario(
-        self,
-        web_device: dict,
-        router_device: dict,
-        attacker_ip: str,
-        ssh_intensity: int,
-        firewall_count: int,
-        error_count: int,
-    ) -> None:
-        """SSH brute-force (web) → ugniasienės DROP banga (router) → klaidų šuolis (web)."""
-        web_host = web_device.get("hostname", "web-server-01")
-        router_host = router_device.get("hostname", "router-01")
-        router_ip = router_device.get("ip", "192.168.1.1")
-        await self._ssh_bruteforce(web_host, attacker_ip, ssh_intensity)
-        await self._firewall_drop_wave(router_host, router_ip, attacker_ip, firewall_count)
-        await self._error_burst(web_host, error_count)
+    async def _run_scenario(self, web_host: str, router_host: str, router_ip: str, attacker_ip: str) -> None:
+        await self._ssh_bruteforce(web_host, attacker_ip)
+        await self._firewall_drop_wave(router_host, router_ip, attacker_ip)
+        await self._error_burst(web_host)
         logger.info("Demonstracinis scenarijus baigtas: %s → SSH:%s, FW:%s", attacker_ip, web_host, router_host)
 
     def _spawn(self, coro) -> None:
@@ -194,22 +160,14 @@ class SyslogEmitter:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    def simulate_attack(
-        self,
-        attack: str,
-        web_device: dict,
-        router_device: dict,
-        ssh_intensity: int = 15,
-        firewall_count: int = 60,
-        error_count: int = 12,
-    ) -> str:
+    def simulate_attack(self, attack: str, web_device: dict, router_device: dict) -> str:
         """
-        Paleidžia pasirinktą demonstracinę ataką fone ir grąžina atakuojantį IP.
+        Paleidžia demonstracinę ataką fone (API atsako iškart) ir grąžina atakuojančio kompiuterio IP.
 
         attack:
           - "ssh_bruteforce" — SSH brute-force banga prieš web serverį;
-          - "firewall_spike" — ugniasienės DROP banga ant maršrutizatoriaus;
-          - "full" (numatyta) — pilnas daugiapakopis scenarijus (visi sluoksniai).
+          - "firewall_spike" — ugniasienės DROP banga maršrutizatoriuje;
+          - "full" (ir bet kuri kita reikšmė) — abi atakos ir klaidų šuolis web serveryje.
         """
         # 203.0.113.0/24 — dokumentacijai skirtas (TEST-NET-3) išorinis IP.
         attacker_ip = f"203.0.113.{random.randint(1, 254)}"
@@ -218,13 +176,11 @@ class SyslogEmitter:
         router_ip = router_device.get("ip", "192.168.1.1")
 
         if attack == "ssh_bruteforce":
-            coro = self._ssh_bruteforce(web_host, attacker_ip, ssh_intensity)
+            coro = self._ssh_bruteforce(web_host, attacker_ip)
         elif attack == "firewall_spike":
-            coro = self._firewall_drop_wave(router_host, router_ip, attacker_ip, firewall_count)
+            coro = self._firewall_drop_wave(router_host, router_ip, attacker_ip)
         else:
-            coro = self._run_scenario(
-                web_device, router_device, attacker_ip, ssh_intensity, firewall_count, error_count
-            )
+            coro = self._run_scenario(web_host, router_host, router_ip, attacker_ip)
 
         self._spawn(coro)
         return attacker_ip

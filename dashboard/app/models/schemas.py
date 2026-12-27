@@ -7,6 +7,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
+SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
+
 
 class TrafficPoint(BaseModel):
     time: str          # ISO timestamp
@@ -30,14 +32,15 @@ class AlertItem(BaseModel):
     timestamp: str
     severity: str           # "low" | "medium" | "high" | "critical"
     alert_type: str
-    title: str              # Plain Lithuanian title
-    explanation: str        # Plain Lithuanian explanation
-    recommendation: str     # Plain Lithuanian recommendation
+    # Lithuanian; the English texts are in the frontend (i18n.js)
+    title: str
+    explanation: str
+    recommendation: str
     source_ip: str
     source_host: str
     detection_method: str
     details: dict[str, Any]
-    sample_lines: list[str] = []   # raw log lines that triggered this alert
+    sample_lines: list[str] = []   # žurnalo eilutės, sukėlusios įspėjimą
     attack_techniques: list[str] = []   # MITRE ATT&CK technique IDs (e.g. T1110.001)
 
 
@@ -49,7 +52,7 @@ class AlertList(BaseModel):
 
 
 class LogLine(BaseModel):
-    """Viena žalia žurnalo eilutė iš Loki (su išgautomis etiketėmis)."""
+    """Viena neapdorota žurnalo eilutė iš Loki (su išgautomis etiketėmis)."""
     time: str           # ISO timestamp (Loki entry time)
     host: str = ""
     program: str = ""
@@ -63,7 +66,7 @@ class LogLines(BaseModel):
 
 
 class ServiceHealth(BaseModel):
-    name: str           # Internal name
+    name: str
     label: str          # Lithuanian display name
     status: str         # "ok" | "warning" | "critical" | "unknown"
     message: str        # Lithuanian status message
@@ -95,7 +98,6 @@ class Device(BaseModel):
     enabled: bool = True
     created_at: str
     alert_count: int = 0            # Computed from alert history (not persisted)
-    worst_severity: str = "none"    # "none" | "low" | "medium" | "high" | "critical"
 
 
 class DeviceList(BaseModel):
@@ -104,14 +106,14 @@ class DeviceList(BaseModel):
 
 
 class DemoScenarioRequest(BaseModel):
-    """Demonstracinės atakos pasirinkimas (Devices skydelio mygtukai)."""
+    """Demonstracinės atakos pasirinkimas (`./demo.sh attack`)."""
     attack: str = "full"   # "ssh_bruteforce" | "firewall_spike" | "full"
 
 
 class SimulateResponse(BaseModel):
     detail: str         # Lithuanian status message
-    target: str         # Targeted device hostname
-    attacker_ip: str    # Simulated attacker IP
+    target: str         # hostname, or two of them joined for "full"
+    attacker_ip: str
 
 
 class DeviceNode(BaseModel):
@@ -120,7 +122,7 @@ class DeviceNode(BaseModel):
     name: str
     hostname: str
     ip: str = ""
-    os: str = "unknown"             # "macos" | "windows" | "linux" | "unknown"
+    os: str = "unknown"             # as in Device, or "unknown"
     os_version: str = ""
     source: str = "discovered"      # "registered" | "self" | "discovered"
     online: bool = False
@@ -128,7 +130,6 @@ class DeviceNode(BaseModel):
     logs_1h: int = 0
     last_seen: str | None = None    # ISO timestamp of newest log
     alert_count: int = 0
-    worst_severity: str = "none"
 
 
 class CollectorNode(BaseModel):

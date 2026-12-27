@@ -51,12 +51,10 @@ def cmd_ingest(args) -> None:
         from .adapters import ait
         sources = args.sources or ait.DEFAULT_SOURCES
         ds = ait.load(args.scenario_dir, sources=sources)
-    elif adapter in ("evtx", "otrf"):
+    else:
         from .adapters import windows
         sources = [adapter]
         ds = windows.load(adapter, args.scenario_dir, technique=args.technique)
-    else:
-        sys.exit(f"Nežinomas adapteris: {adapter}")
     sent = push(ds, args.loki, args.dataset)
     meta = write_meta(ds, args.dataset, _dataset_dir(args), sources,
                       dataset_hash(Path(args.scenario_dir)), sent)

@@ -8,25 +8,24 @@
 <script src="/static/js/theme-boot.js"></script>
 <link rel="stylesheet" href="/static/css/theme.css">
 <link rel="stylesheet" href="/static/fonts/fonts.css">
-<script src="/static/js/tailwind.min.js"></script>
 <script src="/static/js/tailwind.config.js"></script>
+<script src="/static/js/tailwind.min.js"></script>
 </head>
 <body>
 
-<!-- VIRŠUTINĖ JUOSTA -->
 <header class="app-top">
   <div class="app-brand">
-    <span class="app-logo"><span class="material-symbols-outlined ms-fill">shield</span></span>
-    <span id="sidebar-title" class="app-brand-name" data-i18n="title">Logų analizė</span>
+    <span class="app-logo"><span class="material-symbols-outlined ms-fill" aria-hidden="true">shield</span></span>
+    <span class="app-brand-name" data-i18n="title">Logų analizė</span>
   </div>
 
   <div class="app-search">
-    <span class="material-symbols-outlined">search</span>
+    <span class="material-symbols-outlined" aria-hidden="true">search</span>
     <input id="search-input" type="text" autocomplete="off"
       data-i18n-placeholder="search_placeholder" placeholder="Ieškoti įvykių ar įrenginių...">
     <span id="search-count" class="hidden app-search-count"></span>
     <button id="search-clear" class="hidden" data-i18n-title="close" title="Uždaryti">
-      <span class="material-symbols-outlined">close</span>
+      <span class="material-symbols-outlined" aria-hidden="true">close</span>
     </button>
     <kbd class="app-kbd">Ctrl K</kbd>
   </div>
@@ -35,41 +34,39 @@
     <span id="live-status" class="app-live"></span>
     <span class="app-sep" aria-hidden="true"></span>
     <span id="health-badge" class="app-health"></span>
-    <button id="lang-btn" class="btn btn-icon">EN</button>
-    <button id="theme-btn" class="btn btn-icon"><span class="material-symbols-outlined">light_mode</span></button>
+    <button id="lang-btn" class="btn btn-icon" data-i18n="lang_switch">EN</button>
+    <button id="theme-btn" class="btn btn-icon"><span class="material-symbols-outlined" aria-hidden="true">light_mode</span></button>
     <span id="user-name" class="app-user"></span>
-    <button id="logout-btn" class="btn btn-icon" title="Atsijungti">
-      <span class="material-symbols-outlined">logout</span>
+    <button id="logout-btn" data-i18n-title="logout" class="btn btn-icon" title="Atsijungti">
+      <span class="material-symbols-outlined" aria-hidden="true">logout</span>
     </button>
   </div>
 </header>
 
-<!-- KAIRYSIS MENIU -->
 <nav class="app-menu">
   <button class="nav-item active" id="nav-dashboard" data-nav="dashboard" data-i18n-title="nav_dashboard">
-    <span class="material-symbols-outlined">dashboard</span>
-    <span id="nav-label-dashboard" data-i18n="nav_dashboard">Apžvalga</span>
+    <span class="material-symbols-outlined" aria-hidden="true">dashboard</span>
+    <span data-i18n="nav_dashboard">Apžvalga</span>
   </button>
   <button class="nav-item" id="nav-anomalies" data-nav="anomalies" data-i18n-title="nav_anomalies">
-    <span class="material-symbols-outlined">warning</span>
-    <span id="nav-label-anomalies" data-i18n="nav_anomalies">Anomalijos</span>
+    <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+    <span data-i18n="nav_anomalies">Anomalijos</span>
     <span id="nav-anomalies-count" class="nav-count hidden"></span>
   </button>
   <button class="nav-item" id="nav-devices" data-nav="devices" data-i18n-title="nav_devices">
-    <span class="material-symbols-outlined">router</span>
-    <span id="nav-label-devices" data-i18n="nav_devices">Įrenginiai</span>
+    <span class="material-symbols-outlined" aria-hidden="true">router</span>
+    <span data-i18n="nav_devices">Įrenginiai</span>
   </button>
   <button class="nav-item" id="nav-attack" data-nav="attack" data-i18n-title="nav_attack">
-    <span class="material-symbols-outlined">security</span>
-    <span id="nav-label-attack" data-i18n="nav_attack">ATT&amp;CK aprėptis</span>
+    <span class="material-symbols-outlined" aria-hidden="true">security</span>
+    <span data-i18n="nav_attack">ATT&amp;CK aprėptis</span>
   </button>
   <button class="nav-item" id="nav-messages" data-nav="messages" data-i18n-title="nav_messages">
-    <span class="material-symbols-outlined">notifications</span>
-    <span id="nav-label-messages" data-i18n="nav_messages">Pranešimai</span>
+    <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
+    <span data-i18n="nav_messages">Pranešimai</span>
   </button>
 </nav>
 
-<!-- TURINYS -->
 <main class="app-main">
 <div id="app-banner" class="banner hidden"></div>
 <div class="app-content">
@@ -78,7 +75,7 @@
     <span id="demo-notice" class="hidden text-muted" data-i18n="demo_notice">Rodomi sintetiniai demonstracijos duomenys</span>
   </div>
 
-  <!-- ======================== APŽVALGA ======================== -->
+  <!-- Apžvalga -->
   <section id="page-dashboard" class="page active">
 
     <div class="metrics">
@@ -91,7 +88,7 @@
         <strong><span id="metric-errors-value">—</span> <small id="metric-errors-pct"></small></strong>
       </div>
       <div>
-        <span data-i18n="metric_rate">Įrašai per minutę</span>
+        <span data-i18n="metric_rate">Vid. įrašų per min.</span>
         <strong id="metric-rate-value">—</strong>
       </div>
       <button id="threat-panel" type="button" data-nav="anomalies" data-i18n-title="threats_hint">
@@ -111,13 +108,13 @@
             </label>
             <div class="relative">
               <button id="range-btn" aria-controls="range-menu" aria-expanded="false" class="btn">
-                <span class="material-symbols-outlined">schedule</span>
+                <span class="material-symbols-outlined" aria-hidden="true">schedule</span>
                 <span id="range-label">Paskutinė valanda</span>
               </button>
               <div id="range-menu" class="hidden menu-pop"></div>
             </div>
             <button id="refresh-btn" class="btn btn-icon" data-i18n-title="logs_refresh" title="Atnaujinti">
-              <span class="material-symbols-outlined">refresh</span>
+              <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
             </button>
           </div>
         </div>
@@ -125,7 +122,7 @@
           <div class="chart-wrap"><canvas id="traffic-chart"></canvas></div>
           <p id="traffic-empty" class="hidden empty" data-i18n="no_events">Įvykių nėra</p>
           <table class="legend-tbl">
-            <thead><tr><th></th><th data-i18n="total">Iš viso</th><th data-i18n="legend_avg">Vid.</th><th data-i18n="legend_max">Maks.</th><th data-i18n="legend_last">Paskut.</th></tr></thead>
+            <thead><tr><th></th><th data-i18n="total">Iš viso</th><th data-i18n="legend_avg">Vidurkis</th><th data-i18n="legend_max">Daugiausia</th><th data-i18n="legend_last">Paskutinis</th></tr></thead>
             <tbody><tr>
               <td id="traffic-step">—</td>
               <td id="chart-total">—</td>
@@ -133,10 +130,10 @@
             </tr></tbody>
           </table>
           <div id="traffic-device-stats" class="hidden mini-stats">
-            <div><small id="tds-status-label">Būsena</small><b id="tds-status">—</b></div>
-            <div><small id="tds-logs5m-label">Logai (5 min)</small><b id="tds-logs5m">—</b></div>
-            <div><small id="tds-lastseen-label">Paskutinis logas</small><b id="tds-lastseen">—</b></div>
-            <div><small id="tds-alerts-label">Įspėjimai</small><b id="tds-alerts">—</b></div>
+            <div><small data-i18n="info_status_label">Būsena</small><b id="tds-status">—</b></div>
+            <div><small data-i18n="info_logs5m_label">Logai (5 min)</small><b id="tds-logs5m">—</b></div>
+            <div><small data-i18n="info_lastseen_label">Paskutinis logas</small><b id="tds-lastseen">—</b></div>
+            <div><small data-i18n="info_alerts_label">Įspėjimai (iš viso)</small><b id="tds-alerts">—</b></div>
           </div>
         </div>
       </div>
@@ -151,9 +148,9 @@
 
       <div class="panel col-span-12">
         <div class="panel-h">
-          <span id="key-events-title" data-i18n="key_events">Naujausi įspėjimai</span>
+          <span data-i18n="key_events">Naujausi įspėjimai</span>
           <button data-nav="anomalies" class="link-btn">
-            <span id="view-all-label" data-i18n="view_all">Peržiūrėti anomalijas</span>
+            <span data-i18n="view_all">Peržiūrėti anomalijas</span>
           </button>
         </div>
         <div class="overflow-x-auto">
@@ -170,13 +167,13 @@
 
   </section>
 
-  <!-- ======================== ANOMALIJOS ======================== -->
+  <!-- Anomalijos -->
   <section id="page-anomalies" class="page">
     <div class="grid grid-cols-12 gap-2">
 
       <div class="panel col-span-12 xl:col-span-8">
         <div class="panel-h">
-          <span id="pulse-title" data-i18n="pulse_title">Logų srautas ir įspėjimai</span>
+          <span data-i18n="pulse_title">Logų srautas ir įspėjimai</span>
           <small id="pulse-scope"></small>
           <span class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] font-normal text-muted">
             <span class="flex items-center whitespace-nowrap"><span class="legend-swatch bg-ok"></span><span data-i18n="metric_logs_series">Logai</span></span>
@@ -207,7 +204,7 @@
 
       <div class="panel col-span-12">
         <div class="panel-h">
-          <span id="chronology-title" data-i18n="chronology">Naujausia chronologija</span>
+          <span data-i18n="chronology">Įspėjimų istorija</span>
           <button id="view-all-chrono" class="link-btn">Rodyti iki 100</button>
         </div>
         <div class="overflow-x-auto">
@@ -223,12 +220,12 @@
 
       <div class="panel col-span-12">
         <div class="panel-h">
-          <span><span id="logs-title" data-i18n="logs_title">Žurnalo įrašai</span>
-            <small id="logs-subtitle" data-i18n="logs_subtitle">Iki 200 naujausių įrašų per 24 val.</small></span>
+          <span><span data-i18n="logs_title">Žurnalo įrašai</span>
+            <small data-i18n="logs_subtitle">Iki 200 naujausių įrašų per 24 val.</small></span>
           <span class="flex items-center gap-2">
-            <select id="logs-host-select" class="input w-auto max-w-[240px]"><option value="">Visi įrenginiai</option></select>
+            <select id="logs-host-select" class="input w-auto max-w-[240px]" data-i18n-title="col_device" title="Įrenginys"><option value="">Visi įrenginiai</option></select>
             <button id="logs-refresh-btn" class="btn btn-icon" data-i18n-title="logs_refresh" title="Atnaujinti">
-              <span class="material-symbols-outlined">refresh</span>
+              <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
             </button>
           </span>
         </div>
@@ -241,30 +238,30 @@
     </div>
   </section>
 
-  <!-- ======================== ĮRENGINIAI ======================== -->
+  <!-- Įrenginiai -->
   <section id="page-devices" class="page">
 
     <!-- Įrenginių sąrašas (#devices) -->
     <div id="devices-list">
     <div class="ctl-row">
       <button id="devices-connect-btn" class="btn hidden">
-        <span class="material-symbols-outlined">computer</span>
-        <span id="devices-connect-btn-label">Prijungti kompiuterį</span>
+        <span class="material-symbols-outlined" aria-hidden="true">computer</span>
+        <span data-i18n="dev_connect_btn">Prijungti kompiuterį</span>
       </button>
       <button id="devices-add-btn" class="btn btn-primary ml-auto">
-        <span class="material-symbols-outlined">add</span>
-        <span id="devices-add-btn-label">Pridėti demonstracinį įrenginį</span>
+        <span class="material-symbols-outlined" aria-hidden="true">add</span>
+        <span data-i18n="dev_add_btn">Pridėti demonstracinį įrenginį</span>
       </button>
     </div>
 
     <div class="grid grid-cols-12 gap-2">
       <div class="panel col-span-12">
         <div class="panel-h">
-          <span id="map-title">Įrenginių žemėlapis</span>
+          <span data-i18n="map_title">Įrenginių žemėlapis</span>
           <span class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] font-normal text-muted">
-            <span class="flex items-center gap-1.5 whitespace-nowrap"><span class="app-dot bg-ok"></span><span id="map-legend-online">Aktyvus</span></span>
-            <span class="flex items-center gap-1.5 whitespace-nowrap"><span class="app-dot"></span><span id="map-legend-offline">Neaktyvus</span></span>
-            <span class="flex items-center gap-1.5 whitespace-nowrap"><span class="app-dot bg-crit"></span><span id="map-legend-alert">Su įspėjimais (per paskutinę val.)</span></span>
+            <span class="flex items-center gap-1.5 whitespace-nowrap"><span class="app-dot bg-ok"></span><span data-i18n="map_legend_online">Aktyvus</span></span>
+            <span class="flex items-center gap-1.5 whitespace-nowrap"><span class="app-dot"></span><span data-i18n="map_legend_offline">Neaktyvus</span></span>
+            <span class="flex items-center gap-1.5 whitespace-nowrap"><span class="app-dot bg-crit"></span><span data-i18n="map_legend_alert">Su įspėjimais (per paskutinę val.)</span></span>
           </span>
         </div>
         <div class="panel-b">
@@ -277,7 +274,7 @@
 
       <div id="devices-table-wrap" class="panel col-span-12">
         <div class="panel-h">
-          <span id="devices-table-title" data-i18n="dev_table_title">Įrenginių sąrašas</span>
+          <span data-i18n="dev_table_title">Įrenginių sąrašas</span>
           <label id="devices-offline-toggle" class="hidden flex items-center gap-2 text-sm">
             <input id="devices-show-offline" type="checkbox" class="switch">
             <span data-i18n="dev_show_offline">Rodyti neaktyvius</span>
@@ -287,9 +284,9 @@
         <div class="overflow-x-auto">
           <table class="tbl">
             <thead><tr>
-              <th id="th-name">Pavadinimas</th><th id="th-os">OS</th><th id="th-ip">IP / Hostname</th>
-              <th id="th-status">Būsena</th><th id="th-logs">Logai (5 min)</th><th id="th-lastseen">Paskutinis logas</th>
-              <th id="th-actions" class="text-right">Veiksmai</th>
+              <th data-i18n="th_name">Pavadinimas</th><th data-i18n="th_os">OS</th><th data-i18n="th_ip">IP adresas / įrenginio vardas</th>
+              <th data-i18n="th_status">Būsena</th><th data-i18n="th_logs">Logai (5 min)</th><th data-i18n="th_lastseen">Paskutinis logas</th>
+              <th class="text-right" data-i18n="th_actions">Veiksmai</th>
             </tr></thead>
             <tbody id="devices-tbody">
               <tr><td colspan="7"><div class="skeleton h-4 w-1/2 mx-auto my-4"></div></td></tr>
@@ -311,7 +308,7 @@
       </div>
 
       <div id="dd-notfound" class="hidden panel">
-        <p class="empty" data-i18n="dd_not_found">Šis įrenginys nerastas.</p>
+        <p class="empty" data-i18n="dd_not_found">Įrenginys nerastas — galbūt jis pašalintas arba dar nesiuntė logų.</p>
         <div class="flex justify-center pb-4">
           <button data-dd-back class="btn" data-i18n="dd_back">Atgal į sąrašą</button>
         </div>
@@ -319,7 +316,7 @@
 
       <div id="dd-body" class="grid grid-cols-12 gap-2">
         <div id="dd-nostatus" class="hidden banner is-info col-span-12">
-          <span class="material-symbols-outlined text-[17px] text-accent">info</span>
+          <span class="material-symbols-outlined text-[17px] text-accent" aria-hidden="true">info</span>
           <span id="dd-nostatus-text"></span>
         </div>
 
@@ -387,46 +384,47 @@
 
   </section>
 
-  <!-- ======================== PRANEŠIMAI ======================== -->
+  <!-- Pranešimai -->
   <section id="page-messages" class="page">
-    <div class="panel max-w-2xl">
-      <div class="panel-h"><span id="messages-page-title">Pranešimų nustatymai</span></div>
-      <div class="panel-b space-y-4">
-        <p id="messages-desc" class="text-muted">Siųskite naujus įspėjimus į webhook kanalą (Slack, Discord, Telegram ir kt.).</p>
+    <div class="panel">
+      <div class="panel-h"><span data-i18n="messages_page">Pranešimų nustatymai</span></div>
+      <div class="panel-b *:not-first:mt-4">
+        <p class="text-muted" data-i18n="messages_desc">Siųskite įspėjimus į pokalbių kanalą, kuris priima „Slack“ formato pranešimus.</p>
 
         <label class="flex items-center justify-between gap-4 cursor-pointer">
           <span>
-            <span id="notify-enabled-label" class="block font-medium text-strong">Įjungti pranešimus</span>
-            <span id="notify-enabled-hint" class="text-[12px] text-muted">Aptikus naują anomaliją, ji siunčiama į webhook</span>
+            <span class="block font-medium text-strong" data-i18n="notify_enabled_label">Įjungti pranešimus</span>
+            <span class="text-[12px] text-muted" data-i18n="notify_enabled_hint">Skydelis siunčia naujus pasirinkto arba aukštesnio lygio įspėjimus.</span>
           </span>
           <input id="notify-enabled" type="checkbox" class="switch">
         </label>
 
         <div>
-          <label id="notify-webhook-label" for="notify-webhook" class="lbl">Webhook URL</label>
-          <input id="notify-webhook" type="url" autocomplete="off" placeholder="https://hooks.slack.com/services/..." class="input mono">
+          <label for="notify-webhook" class="lbl" data-i18n="notify_webhook_label">HTTP pranešimų adresas</label>
+          <input id="notify-webhook" type="url" autocomplete="off" class="input mono"
+            data-i18n-placeholder="notify_webhook_ph" placeholder="https://hooks.slack.com/services/...">
         </div>
 
         <div>
-          <label id="notify-severity-label" for="notify-min-severity" class="lbl">Minimalus sunkumas</label>
+          <label for="notify-min-severity" class="lbl" data-i18n="notify_severity_label">Žemiausias pavojaus lygis</label>
           <select id="notify-min-severity" class="input">
-            <option id="notify-sev-low" value="low">Žemas</option>
-            <option id="notify-sev-medium" value="medium">Vidutinis</option>
-            <option id="notify-sev-high" value="high">Aukštas</option>
-            <option id="notify-sev-critical" value="critical">Kritinis</option>
+            <option value="low" data-i18n="sev_low">Žemas</option>
+            <option value="medium" data-i18n="sev_medium">Vidutinis</option>
+            <option value="high" data-i18n="sev_high">Aukštas</option>
+            <option value="critical" data-i18n="sev_critical">Kritinis</option>
           </select>
         </div>
 
         <div class="flex items-center gap-2 flex-wrap">
-          <button id="notify-save-btn" class="btn btn-primary">Išsaugoti</button>
-          <button id="notify-test-btn" class="btn">Siųsti testą</button>
+          <button id="notify-save-btn" class="btn btn-primary" data-i18n="notify_save">Išsaugoti</button>
+          <button id="notify-test-btn" class="btn" data-i18n="notify_test">Siųsti testą</button>
           <span id="notify-status" class="text-[12.5px]"></span>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ======================== ATT&CK APRĖPTIS ======================== -->
+  <!-- ATT&CK aprėptis -->
   <section id="page-attack" class="page">
     <div id="attack-unavailable" class="hidden banner is-info mb-2"></div>
 
@@ -434,14 +432,14 @@
       <div id="attack-matrix-panel" class="panel col-span-12">
         <div class="panel-h">
           <span class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] font-normal text-muted">
-            <span class="flex items-center gap-1.5 whitespace-nowrap"><span class="attack-key is-detected" data-i18n="matrix_legend_detected">Aptikta</span></span>
-            <span class="flex items-center gap-1.5 whitespace-nowrap"><span class="attack-key is-rule" data-i18n="matrix_legend_rule">Yra taisyklė</span></span>
-            <span class="flex items-center gap-1.5 whitespace-nowrap"><span class="attack-key is-none" data-i18n="matrix_legend_none">Nėra taisyklės</span></span>
+            <span class="attack-key is-detected whitespace-nowrap" data-i18n="matrix_legend_detected">Aptikta</span>
+            <span class="attack-key is-rule whitespace-nowrap" data-i18n="matrix_legend_rule">Yra taisyklė</span>
+            <span class="attack-key is-none whitespace-nowrap" data-i18n="matrix_legend_none">Nėra taisyklės</span>
           </span>
         </div>
         <div class="panel-b">
           <div id="attack-summary" class="mini-stats is-lead"></div>
-          <p id="attack-desc" class="text-muted mb-3" data-i18n="attack_desc">Technika laikoma aptikta, jei įspėjimų istorijoje yra bent vienas su ja susietas įspėjimas.</p>
+          <p class="text-muted mb-3" data-i18n="attack_desc">Technika laikoma aptikta, jei įspėjimų istorijoje yra bent vienas su ja susietas įspėjimas.</p>
           <div id="attack-matrix" class="attack-matrix"></div>
         </div>
       </div>
@@ -451,85 +449,82 @@
 </div>
 </main>
 
-<!-- ======================== ĮRENGINIO MODALAS ======================== -->
+<!-- Įrenginio langas: pridėjimo forma arba prijungimo instrukcija -->
 <div id="device-modal" class="hidden dlg-backdrop">
-  <div class="dlg" role="dialog" aria-modal="true">
-
-    <!-- Forma -->
-    <div id="device-modal-form">
+  <div class="dlg">
+    <div id="device-modal-form" role="dialog" aria-modal="true" aria-labelledby="device-form-title">
       <div class="dlg-h">
-        <span id="device-modal-title">Pridėti demonstracinį įrenginį</span>
-        <button data-close="device-modal" class="btn btn-icon btn-ghost"><span class="material-symbols-outlined">close</span></button>
+        <span id="device-form-title" data-i18n="dev_modal_title">Pridėti demonstracinį įrenginį</span>
+        <button data-close="device-modal" class="btn btn-icon btn-ghost" data-i18n-title="close" title="Uždaryti"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
       </div>
-      <div class="dlg-b space-y-3">
+      <div class="dlg-b *:not-first:mt-3">
         <div>
-          <label id="dev-name-label" for="dev-name" class="lbl">Pavadinimas</label>
-          <input id="dev-name" type="text" autocomplete="off" class="input">
+          <label for="dev-name" class="lbl" data-i18n="dev_name_field">Pavadinimas</label>
+          <input id="dev-name" type="text" autocomplete="off" class="input" data-i18n-placeholder="dev_name_ph">
         </div>
         <div>
-          <label id="dev-ip-label" for="dev-ip" class="lbl">IP adresas</label>
-          <input id="dev-ip" type="text" autocomplete="off" inputmode="decimal" class="input mono">
+          <label for="dev-ip" class="lbl" data-i18n="dev_ip_field">IP adresas</label>
+          <input id="dev-ip" type="text" autocomplete="off" inputmode="decimal" class="input mono" data-i18n-placeholder="dev_ip_ph">
         </div>
         <div>
-          <label id="dev-os-label" for="dev-os" class="lbl">Operacinė sistema</label>
+          <label for="dev-os" class="lbl" data-i18n="dev_os_field">Operacinė sistema</label>
           <select id="dev-os" class="input">
-            <option id="dev-os-macos" value="macos">macOS (MacBook)</option>
-            <option id="dev-os-windows" value="windows">Windows 11 (PC)</option>
-            <option id="dev-os-linux" value="linux">Linux</option>
+            <option value="macos" data-i18n="dev_os_macos">macOS (MacBook)</option>
+            <option value="windows" data-i18n="dev_os_windows">Windows 11 (PC)</option>
+            <option value="linux" data-i18n="dev_os_linux">Linux</option>
           </select>
         </div>
         <p id="dev-form-error" class="hidden text-crit"></p>
       </div>
       <div class="dlg-f">
-        <button id="dev-cancel-btn" data-close="device-modal" class="btn">Atšaukti</button>
-        <button id="dev-save-btn" class="btn btn-primary">Pridėti</button>
+        <button data-close="device-modal" class="btn" data-i18n="dev_cancel">Atšaukti</button>
+        <button id="dev-save-btn" class="btn btn-primary" data-i18n="dev_save">Pridėti</button>
       </div>
     </div>
 
-    <!-- Instrukcija -->
-    <div id="device-modal-tutorial" class="hidden">
+    <div id="device-modal-tutorial" class="hidden" role="dialog" aria-modal="true" aria-labelledby="device-tut-title-text">
       <div class="dlg-h">
-        <span id="device-tut-title" class="flex items-center gap-2">
-          <span id="device-tut-icon" class="material-symbols-outlined text-[20px] text-ok">check_circle</span>
-          <span id="device-tut-title-text">Įrenginys pridėtas</span>
+        <span class="flex items-center gap-2">
+          <span id="device-tut-icon" class="material-symbols-outlined text-[20px] text-ok" aria-hidden="true">check_circle</span>
+          <span id="device-tut-title-text" data-i18n="dev_tut_heading">Demonstracinis įrenginys pridėtas</span>
         </span>
-        <button data-close="device-modal" class="btn btn-icon btn-ghost"><span class="material-symbols-outlined">close</span></button>
+        <button data-close="device-modal" class="btn btn-icon btn-ghost" data-i18n-title="close" title="Uždaryti"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
       </div>
-      <div class="dlg-b space-y-3">
+      <div class="dlg-b *:not-first:mt-3">
         <p id="device-tut-intro" class="text-muted leading-relaxed"></p>
         <div id="device-tut-os-wrap" class="hidden">
-          <label id="device-tut-os-label" for="device-tut-os" class="lbl">Operacinė sistema</label>
+          <label for="device-tut-os" class="lbl" data-i18n="dev_os_field">Operacinė sistema</label>
           <select id="device-tut-os" class="input">
             <option value="windows">Windows</option>
             <option value="linux">Linux</option>
             <option value="macos">macOS</option>
           </select>
         </div>
-        <ol id="device-tut-steps" class="space-y-2"></ol>
+        <ol id="device-tut-steps" class="*:not-first:mt-2"></ol>
         <div>
-          <div id="device-tut-code-label" class="lbl">Greitas testas</div>
+          <div id="device-tut-code-label" class="lbl" data-i18n="dev_tut_code_label">Konfigūracijos pavyzdys</div>
           <pre id="device-tut-code" class="mono text-[12px] p-3 rounded bg-bg border border-line overflow-x-auto whitespace-pre-wrap"></pre>
         </div>
       </div>
       <div class="dlg-f">
-        <button id="dev-done-btn" data-close="device-modal" class="btn btn-primary">Supratau</button>
+        <button data-close="device-modal" class="btn btn-primary" data-i18n="dev_done">Supratau</button>
       </div>
     </div>
 
   </div>
 </div>
 
-<!-- ======================== ANOMALIJOS INFORMACIJOS MODALAS ======================== -->
+<!-- Įspėjimo informacijos langas -->
 <div id="alert-info-modal" class="hidden dlg-backdrop">
-  <div class="dlg max-w-xl" role="dialog" aria-modal="true">
+  <div class="dlg max-w-xl" role="dialog" aria-modal="true" aria-labelledby="alert-info-title">
     <div class="dlg-h">
       <span class="flex items-center gap-2 min-w-0">
-        <span id="alert-info-icon" class="material-symbols-outlined text-[20px] shrink-0">warning</span>
+        <span id="alert-info-icon" class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">warning</span>
         <span id="alert-info-title" class="truncate">—</span>
       </span>
-      <button data-close="alert-info-modal" class="btn btn-icon btn-ghost shrink-0"><span class="material-symbols-outlined">close</span></button>
+      <button data-close="alert-info-modal" class="btn btn-icon btn-ghost shrink-0" data-i18n-title="close" title="Uždaryti"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
     </div>
-    <div class="dlg-b space-y-4">
+    <div class="dlg-b *:not-first:mt-4">
       <div class="flex items-center gap-3 flex-wrap">
         <span id="alert-info-severity"></span>
         <span id="alert-info-time" class="mono text-muted text-[12px]"></span>
@@ -537,15 +532,15 @@
 
       <dl class="kv">
         <div id="alert-info-ip-row" class="hidden">
-          <dt id="alert-info-ip-label">IP adresas</dt>
+          <dt data-i18n="info_ip_label">IP adresas</dt>
           <dd id="alert-info-ip" class="mono"></dd>
         </div>
         <div id="alert-info-host-row" class="hidden">
-          <dt id="alert-info-host-label">Hostname</dt>
-          <dd id="alert-info-host" class="mono break-all"></dd>
+          <dt data-i18n="info_hostname_label">Įrenginio vardas</dt>
+          <dd id="alert-info-host" class="mono"></dd>
         </div>
         <div class="flex justify-between gap-4">
-          <dt id="alert-info-method-label">Aptikimo metodas</dt>
+          <dt data-i18n="ad_method">Aptikimo metodas</dt>
           <dd id="alert-info-method"></dd>
         </div>
         <div id="alert-info-attack-row" class="hidden flex justify-between gap-4">
@@ -555,23 +550,23 @@
       </dl>
 
       <div>
-        <h3 id="alert-info-expl-label" class="sec-h">Ką tai reiškia</h3>
+        <h3 class="sec-h" data-i18n="ad_explanation">Ką tai reiškia</h3>
         <p id="alert-info-expl" class="leading-relaxed"></p>
       </div>
 
       <div id="alert-info-rec-wrap">
-        <h3 id="alert-info-rec-label" class="sec-h">Rekomendacija</h3>
+        <h3 class="sec-h" data-i18n="ad_recommendation">Rekomendacija</h3>
         <p id="alert-info-rec" class="leading-relaxed"></p>
       </div>
 
       <div id="alert-info-details-wrap">
-        <h3 id="alert-info-details-label" class="sec-h">Techninė informacija</h3>
+        <h3 class="sec-h" data-i18n="ad_details">Techninė informacija</h3>
         <dl id="alert-info-details" class="kv"></dl>
       </div>
 
       <div id="alert-info-raw-wrap">
-        <h3 id="alert-info-raw-label" class="sec-h">Žurnalo eilutės</h3>
-        <pre id="alert-info-raw" class="mono text-[12px] p-3 rounded bg-bg border border-line overflow-x-auto whitespace-pre-wrap break-all max-h-60 overflow-y-auto"></pre>
+        <h3 class="sec-h" data-i18n="ad_raw_lines">Žurnalo eilutės</h3>
+        <pre id="alert-info-raw" class="mono text-[12px] p-3 rounded bg-bg border border-line whitespace-pre-wrap break-words max-h-60 overflow-y-auto"></pre>
       </div>
     </div>
   </div>

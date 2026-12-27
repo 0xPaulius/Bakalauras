@@ -1,6 +1,6 @@
 // Įrenginio detalių puslapis (#devices/<raktas>): būsena, programos, informacija, veiksmai ir įspėjimai.
 
-import { el, setText } from "../dom.js";
+import { el, emptyRow, iconSpan, setText } from "../dom.js";
 import { state } from "../state.js";
 import { fetchJSON } from "../api.js";
 import { alertTitle, t } from "../i18n.js";
@@ -11,11 +11,10 @@ import { openAlertInfo, sevBadge } from "../alert-dialog.js";
 import { isRecent, recentAlertsForDevice } from "../alert-window.js";
 import { deviceKey, osLabel, sourceLabel } from "./device-meta.js";
 
-// main.js funkcijos (klaidų juosta); puslapiai main.js neimportuoja.
-let ctx = {};
+let ctx = {};   // main.js funkcijos, gaunamos per init()
 
 const STALE_MS = 3 * 60 * 1000;   // senesnė būsena rodoma kaip pasenusi
-const REFRESH_MS = 12000;         // SSE „devices" įvykiai detalių neperkrauna dažniau
+const REFRESH_MS = 12000;         // SSE „devices“ įvykiai (~kas 15 s) detalių neperkrauna dažniau
 const LOG_LIMIT = 100;
 
 // Veiksmo rūšis -> ikona; crit — raudona eilutė.
@@ -31,7 +30,7 @@ const KIND_META = {
   update:      { icon: "system_update" },
 };
 
-// „self" — visada savo serveris: aptiktas host'as, pasivadinęs „self", jo puslapio neperima.
+// „self“ — visada šis serveris: aptiktas įrenginys, pasivadinęs „self“, jo puslapio neperima.
 // Žemėlapyje tik per paskutinę valandą logus siuntę host'ai; jei įrenginio ten nėra, bet
 // detalės (24 val.) turi duomenų — įrenginys sudaromas iš rakto.
 function currentDevice() {
@@ -49,7 +48,6 @@ function currentDevice() {
   };
 }
 
-// Detalės rodomos tik to įrenginio, kurio raktas dabar URL'e.
 function currentDetail() {
   return state.deviceDetailKey === state.deviceKey ? state.deviceDetail : null;
 }
@@ -58,16 +56,12 @@ function isStale(status) {
   return Date.now() - new Date(status.time).getTime() > STALE_MS;
 }
 
-// -- Duomenys -------------------------------------------------------------------
-
-// Atidarius įrenginį (ar perėjus prie kito) — iš naujo ir nuo viršaus.
 export function openDeviceDetail() {
   if (state.deviceDetailKey !== state.deviceKey) {
     state.deviceDetail = null;
     state.deviceDetailKey = "";
     state.deviceLogs = null;
     state.deviceTab = "actions";
-    window.scrollTo(0, 0);
   }
   loadDeviceDetail();
 }
@@ -103,7 +97,6 @@ async function loadDeviceLogs() {
   }
 }
 
-// SSE „devices" įvykis (~kas 15 s): detalės perkraunamos ne dažniau nei kas REFRESH_MS.
 export function maybeRefreshDeviceDetail() {
   if (state.page !== "devices" || !state.deviceKey) return;
   if (Date.now() - state._lastDeviceDetail >= REFRESH_MS) loadDeviceDetail();
@@ -121,13 +114,11 @@ function sortPrograms(by) {
   renderDeviceDetail();
 }
 
-// -- Piešimas -------------------------------------------------------------------
-
 export function renderDeviceDetail() {
-  // Vėluojantis atsakymas (pvz. „Visi logai") po perėjimo į kitą puslapį nieko nepiešia.
+  // Vėluojantis atsakymas (pvz., „Visi logai“) po perėjimo į kitą puslapį nieko nepiešia.
   if (state.page !== "devices" || !state.deviceKey) return;
   const d = currentDevice();
-  // „Nerastas" — tik kai žemėlapis ir detalės gauti, o duomenų nėra (kitaip dar kraunama).
+  // „Nerastas“ — tik kai žemėlapis ir detalės gauti, o duomenų nėra (kitaip dar kraunama).
   const missing = state.devicesLoaded && !d && currentDetail() !== null;
   el("dd-notfound")?.classList.toggle("hidden", !missing);
   el("dd-body")?.classList.toggle("hidden", missing);
@@ -144,7 +135,7 @@ export function renderDeviceDetail() {
 
 function renderHeader(d, detail) {
   setText("dd-name", d ? d.name : "—");
-  // Būsena žodžiu, spalva — kaip žemėlapio mazgo (įspėjimai per paskutinę valandą > aktyvus > neaktyvus).
+  // Spalva — kaip žemėlapio mazgo: įspėjimai per paskutinę valandą > aktyvus > neaktyvus.
   const recent = Boolean(d) && (recentAlertsForDevice(state.windowAlerts, d).length > 0
     || ((detail && detail.alerts) || []).some(a => isRecent(a)));
   const statusEl = el("dd-status");
@@ -152,7 +143,7 @@ function renderHeader(d, detail) {
     statusEl.textContent = !d ? "" : t(recent ? "map_legend_alert" : d.online ? "dev_status_online" : "dev_status_offline");
     statusEl.className = "text-[12px] font-medium " + (recent ? "text-crit" : d && d.online ? "text-ok" : "text-muted");
   }
-  // Versija (pvz. „Ubuntu Server 22.04 LTS") jau pasako OS; be jos — OS pavadinimas.
+  // Versija (pvz., „Ubuntu Server 22.04 LTS“) jau pasako OS; be jos — OS pavadinimas.
   setText("dd-meta", d ? [d.os_version || osLabel(d), d.ip].filter(Boolean).join(", ") : "");
   const status = detail && detail.status;
   const updated = el("dd-updated");
@@ -175,7 +166,7 @@ function renderTiles(d, detail) {
     return;
   }
   const s = status || {};
-  // Veikimo laikas „bėga" tarp įrašų; pasenusiam — paskutinė žinoma reikšmė (gal išjungtas).
+  // Veikimo laikas „bėga“ tarp įrašų; pasenusiam — paskutinė žinoma reikšmė (gal išjungtas).
   const age = status && !isStale(status) ? Math.max(0, (Date.now() - new Date(status.time).getTime()) / 1000) : 0;
   setText("dd-uptime", s.uptime_s != null ? durationFmt(s.uptime_s + age) : "—");
   setText("dd-cpu", pctFmt(s.cpu_pct));
@@ -202,12 +193,6 @@ function cell(tr, text, cls) {
   td.textContent = text;
   tr.appendChild(td);
   return td;
-}
-
-function emptyRow(tbody, cols, text) {
-  const tr = document.createElement("tr");
-  cell(tr, text, "empty").colSpan = cols;
-  tbody.appendChild(tr);
 }
 
 function renderPrograms(detail) {
@@ -321,9 +306,6 @@ function renderFeed(feed, items) {
     time.className = "mono text-muted";
     time.textContent = shortTime(a.time);
     time.title = fullTime(a.time);
-    const icon = document.createElement("span");
-    icon.className = "material-symbols-outlined";
-    icon.textContent = meta.icon;
     const body = document.createElement("div");
     body.className = "dd-text";
     const head = document.createElement("div");
@@ -334,7 +316,7 @@ function renderFeed(feed, items) {
     text.className = "text-muted";
     text.textContent = a.text;
     body.append(head, text);
-    row.append(time, icon, body);
+    row.append(time, iconSpan(meta.icon), body);
     feed.appendChild(row);
   });
 }

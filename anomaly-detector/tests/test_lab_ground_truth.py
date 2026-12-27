@@ -134,9 +134,6 @@ def test_export_run_passes_techniques_and_classification_fields():
     assert single["defender_detections"] == 1 and single["test_guid"] == "g"
 
 
-
-# -- export_run.py: laiko langas --------------------------------------------------
-
 W0 = datetime.datetime(2026, 10, 1, 8, 0, tzinfo=datetime.timezone.utc)   # praeityje
 WINDOW = ["--start", "2026-10-01T08:00:00Z", "--end", "2026-10-01T09:00:00+00:00"]
 
@@ -195,7 +192,6 @@ def test_export_run_explicit_window_wins_and_keeps_ground_truth_intervals(tmp_pa
 @pytest.mark.parametrize(("argv", "message"), [
     (["--start", "2026-10-01T08:00:00Z"], "kartu"),
     (["--start", "2026-10-01T09:00:00Z", "--end", "2026-10-01T08:00:00Z"], "anksčiau"),
-    # Be zonos: host'e (Europe/Vilnius) ir evaluator konteineryje (UTC) tai skirtingi momentai.
     (["--start", "2026-10-01T08:00:00", "--end", "2026-10-01T09:00:00Z"], "zon"),
     (["--start", "vakar", "--end", "2026-10-01T09:00:00Z"], "ISO 8601"),
     (["--pad-minutes", "90", *WINDOW], "--pad-minutes"),
@@ -224,7 +220,7 @@ def test_export_run_needs_intervals_or_window(tmp_path, monkeypatch):
 
 
 def test_export_run_fails_on_empty_export(tmp_path, monkeypatch):
-    # Tuščias eksportas negali sukelti alertų — be atakų lange atrodytų kaip tobulas FPR.
+    # Tuščias eksportas negali sukelti įspėjimų, todėl lange be atakų atrodytų kaip tobulas FPR.
     monkeypatch.setattr(export_run, "fetch_window", _fake_fetch({}, rows=[]))
     assert _run(tmp_path, *WINDOW) == 1
     assert not (tmp_path / "res" / "lab-benign" / "meta.json").exists()

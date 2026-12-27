@@ -22,11 +22,13 @@ from dataclasses import dataclass
 import attack_catalog
 from common import SAMPLE_LINE_LIMIT, Alert, LokiClient, Selectors, utcnow
 
-# <Data Name="K">V</Data> (EventData) ir <K>V</K> (UserData, pvz. 1102).
-# Alloy v1.20.1 atributus pateikia su viengubomis kabutėmis (<Data Name='K'>),
-# EVTX/XML — su dvigubomis; priimame abi formas, kad realūs endpoint įrašai pasiektų taisykles.
+# <Data Name="K">V</Data> (EventData) ir <K>V</K> (UserData, pvz., 1102). Alloy atributo reikšmę
+# rašo viengubose kabutėse, EVTX — dvigubose.
 _DATA_RE = re.compile(r"""<Data Name=["']([^"']+)["']>(.*?)</Data>""", re.DOTALL)
 _USERDATA_RE = re.compile(r"<(\w+)>([^<]*)</\1>")
+_DATA_END = "</Data>"
+# Alloy agentas siunčia įvykius iki 16 KiB, todėl daug ilgesnę eilutę atsiuntė ne jis.
+_MAX_LINE = 131_072
 
 _PRIVATE_IP = re.compile(r"^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.|::1|fe80:|f[cd])")
 _DISCOVERY_PROCS = {"whoami.exe", "net.exe", "net1.exe", "ipconfig.exe", "systeminfo.exe",
@@ -39,17 +41,15 @@ _LOLBINS = {"rundll32.exe", "regsvr32.exe", "mshta.exe", "powershell.exe", "pwsh
 _PS_DOWNLOAD = re.compile(
     r"(?i)(DownloadString|DownloadFile|Net\.WebClient|Invoke-WebRequest|(?<![\w$-])iwr(?![\w-])"
     r"|Start-BitsTransfer)")
-# „hidden" tik kaip atskiras žodis (-WindowStyle Hidden, ::Hidden, 'Hidden'): vardo dalis, pvz.,
-# Windows NetAdapter modulio parametras IncludeHidden, kėlė klaidingus įspėjimus paleidus
-# Test-NetConnection ar Get-NetAdapter.
+# „hidden“ tik kaip atskiras žodis (-WindowStyle Hidden): kitaip Test-NetConnection ar Get-NetAdapter
+# keltų klaidingus įspėjimus dėl Windows NetAdapter modulio parametro IncludeHidden.
 _SUSPICIOUS_PS = re.compile(
     r"(?i)(IEX|Invoke-Expression|FromBase64String|-enc\b|-encodedcommand|"
     r"Reflection\.Assembly|-nop\b|-w\s+hidden|\bhidden\b)")
 _ADMIN_GROUP_SIDS = {"S-1-5-32-544"}  # Administrators (lokalizacijai atsparu)
 
-# Automatinės paleisties registro vietos pagal MITRE ATT&CK T1547.001 aprašą (v2.1): Run* raktai,
-# Policies\Explorer\Run, paleisties aplanko kelias (Shell Folders), Windows\Load ir BootExecute.
-# Winlogon (Userinit, Shell) priklauso T1547.004 ir čia neįtrauktas.
+# Automatinės paleisties registro vietos pagal MITRE ATT&CK T1547.001 aprašą (v2.1). Winlogon
+# (Userinit, Shell) priklauso T1547.004 ir čia neįtrauktas.
 _CURRENT_VERSION = r"\\Software\\(?:WOW6432Node\\)?Microsoft\\Windows\\CurrentVersion\\"
 _AUTOSTART_KEY = re.compile(
     r"(?i)" + _CURRENT_VERSION
@@ -58,8 +58,7 @@ _AUTOSTART_KEY = re.compile(
     r"|\\System\\CurrentControlSet\\Control\\Session Manager\\BootExecute$")
 _STARTUP_FOLDER_VALUE = re.compile(
     r"(?i)" + _CURRENT_VERSION + r"Explorer\\(?:User Shell Folders|Shell Folders)\\(?:Common )?Startup$")
-# Tų pačių vietų grubus LogQL eilutės filtras (JSON eilutėje kelio skyriklis yra \\\\, todėl .{1,4}):
-# registro įvykių gali būti labai daug, tad taisyklė gauna atskirą, iš anksto susiaurintą užklausą.
+# Apytikslis tų pačių vietų LogQL eilutės filtras; JSON eilutėje kelio skyriklis \ užrašomas \\, todėl .{1,4}.
 _AUTOSTART_LINE_FILTER = (r"(?i)CurrentVersion.{1,4}Run|Policies.{1,4}Explorer.{1,4}Run|Shell Folders"
                           r"|CurrentVersion.{1,4}Windows.{1,4}Load|Session Manager.{1,4}BootExecute")
 # Numatytosios paleisties aplanko vietos (Sysmon aplinkos kintamųjų % ženklus dvigubina); kitas kelias,
@@ -69,14 +68,13 @@ _DEFAULT_STARTUP_FOLDER = re.compile(   # % tiksliai po vieną arba po du: %X%%\
     r"(?i)^(?:(?:%userprofile%|%%userprofile%%)\\appdata\\roaming|%appdata%|%%appdata%%"
     r"|%programdata%|%%programdata%%|c:\\programdata)" + _STARTUP_TAIL)
 # Išskleistas kelias numatytasis tik rašančio naudotojo aplanke (vardas iš įvykio User lauko): kitas
-# C:\Users\... vietas (Public, „..", All Users) gali susikurti bet kuris naudotojas.
+# C:\Users\... vietas (Public, „..“, All Users) gali susikurti bet kuris naudotojas.
 _PROFILE_STARTUP_FOLDER = re.compile(r"(?i)^c:\\users\\([^\\]+)\\appdata\\roaming" + _STARTUP_TAIL)
 # Išimtys — tik rašančios programos vietose, kur failą padėti gali tik administratorius: tikslūs
-# keliai iš Sigma taisyklės „CurrentVersion Autorun Keys Modification" pagrindinių filtrų (Edge ir
-# Defender įrašai matyti ir laboratorijos duomenyse). Naudotojo aplanke esančioms programoms (Teams,
-# OneDrive, Spotify…) išimčių nėra: tokį kelią ir failo vardą gali susikurti bet kuri naudotojo
-# teisėmis veikianti programa, tad nei rašytojo kelias, nei „savo failo" įrašas nieko neįrodo.
-# Reikšmė „(Empty)" irgi praneša: Sysmon tuščios reikšmės neatskiria nuo tokio teksto.
+# keliai iš Sigma taisyklės „CurrentVersion Autorun Keys Modification“ pagrindinių filtrų. Naudotojo
+# aplanke esančioms programoms (Teams, OneDrive, Spotify…) išimčių nėra: tokį kelią ir failo vardą
+# gali susikurti bet kuri naudotojo teisėmis veikianti programa. Apie reikšmę „(Empty)“ irgi
+# pranešama: Sysmon tuščios reikšmės neatskiria nuo tokio teksto.
 _ADMIN_PATH_AUTOSTART_WRITER = re.compile(
     r"(?i)^c:\\(?:windows\\system32\\(?:devicecensus|winsat)\.exe"
     r"|programdata\\microsoft\\windows defender\\platform\\[^\\]+\\msmpeng\.exe"
@@ -88,7 +86,7 @@ _ADMIN_PATH_AUTOSTART_WRITER = re.compile(
 _USERINIT = "c:\\windows\\system32\\userinit.exe"   # prisijungiant įrašo tik ctfmon.exe /n
 
 # Failus parsiųsti galinčios Windows programos: LOLBAS katalogo (lolbas-project.github.io, 98a39d5,
-# 2026-11-17) „Download" funkcijos OS programos pagal katalogo komandos formą ({REMOTEURL} arba
+# 2026-11-17) „Download“ funkcijos OS programos pagal katalogo komandos formą ({REMOTEURL} arba
 # {PATH_SMB}), finger ir curl (MITRE T1105). Neįtrauktos programos, kurioms tinklo adresas yra
 # įprastas darbas (naršyklė, Office, winget, cmd, findstr, rundll32).
 _URL_DOWNLOAD_TOOLS = ("bitsadmin.exe", "certoc.exe", "certreq.exe", "certutil.exe",
@@ -107,7 +105,7 @@ _UNC_PATH = re.compile(
 # curl trumposios vėliavėlės su reikšme (curl 8 `--help all`, be -o): likusi žodžio dalis arba kitas
 # žodis yra jų reikšmė, todėl -XPOST ar -HContent-Type nėra -o.
 _CURL_VALUE_FLAGS = frozenset("ACDEFHKPQTUXYbcdehmrtuwxyz")
-# Windows curl „/dev/null" nepažįsta (tai būtų failas \dev\null), todėl jo čia nėra.
+# Windows curl „/dev/null“ nepažįsta (tai būtų failas \dev\null), todėl jo čia nėra.
 _NULL_OUTPUTS = frozenset({"nul", "nul:", "\\\\.\\nul", "-"})
 _ESCAPED_QUOTE = re.compile(r'(?<!\\)((?:\\\\)*)\\"')   # \" yra tikra kabutė, ne žodžio riba
 _COMMAND_WORD = re.compile(r'(?:[^\s"]|"[^"]*")+')   # komandos eilutės žodis; tarpai kabutėse jo neskaido
@@ -163,41 +161,41 @@ class WinEvent:
     channel: str
     computer: str
     data: dict[str, str]
-    message: str = ""
-    level_text: str = ""
     raw: str = ""
 
-    def image_name(self, key: str = "Image") -> str:
-        return self.data.get(key, "").rsplit("\\", 1)[-1].lower()
+    def image_name(self) -> str:
+        return self.data.get("Image", "").rsplit("\\", 1)[-1].lower()
+
+
+def _text(value: object) -> str:
+    """Lauko tekstas; pavieniai surogatai (\\ud800) pakeičiami, nes jų negalima įrašyti UTF-8 koduote."""
+    return str(value or "").encode("utf-8", "replace").decode("utf-8")
 
 
 def parse_event(line: str) -> WinEvent | None:
-    """Alloy windowsevent JSON eilutė -> WinEvent (arba None, jei ne JSON / be event_id)."""
+    """Alloy windowsevent JSON eilutė -> WinEvent (arba None, jei tai ne toks įvykis)."""
+    if len(line) > _MAX_LINE:
+        return None
     try:
         obj = json.loads(line)
-    except (ValueError, TypeError):
-        return None
-    if "event_id" not in obj:
+        event_id = int(obj["event_id"])
+    except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
         return None
     data: dict[str, str] = {}
-    for key, value in _DATA_RE.findall(obj.get("event_data", "") or ""):
+    event_data = _text(obj.get("event_data"))
+    # Už paskutinės </Data> laukų nebėra: be šios ribos nebaigtų <Data> seka būtų tikrinama labai ilgai.
+    for key, value in _DATA_RE.findall(event_data[:event_data.rfind(_DATA_END) + len(_DATA_END)]):
         data[key] = value.strip()
-    for key, value in _USERDATA_RE.findall(obj.get("user_data", "") or ""):
+    for key, value in _USERDATA_RE.findall(_text(obj.get("user_data"))):
         data.setdefault(key, value.strip())
     return WinEvent(
-        event_id=int(obj["event_id"]),
-        channel=obj.get("channel", ""),
-        computer=obj.get("computer", "") or obj.get("host", ""),
+        event_id=event_id,
+        channel=_text(obj.get("channel")),
+        computer=_text(obj.get("computer") or obj.get("host")),
         data=data,
-        message=obj.get("message", ""),
-        level_text=obj.get("levelText", ""),
         raw=line,
     )
 
-
-# ---------------------------------------------------------------------------
-# Taisyklės
-# ---------------------------------------------------------------------------
 
 @dataclass
 class PerEventRule:
@@ -206,7 +204,7 @@ class PerEventRule:
     alert_type: str
     severity: str
     match: Callable[[WinEvent], tuple[str, str] | None]
-    key_as: str = "detail"   # kur dėti `raktą`: "ip" (source_ip), "host" (source_host) ar "detail"
+    key_as: str = "detail"   # "ip" — raktas įrašomas ir į source_ip
     line_filter: str = ""    # LogQL |~ šablonas: taisyklės įvykiai imami atskira užklausa
 
 
@@ -222,7 +220,7 @@ def _rule_account_lockout(ev: WinEvent):
 
 def _rule_admin_group_add(ev: WinEvent):
     if ev.data.get("TargetSid") not in _ADMIN_GROUP_SIDS:
-        return None  # ne administratorių grupė
+        return None
     member = ev.data.get("MemberSid", ev.data.get("MemberName", "?"))
     return (member, f"Narys {member} įtrauktas į administratorių grupę "
                     f"({ev.data.get('TargetUserName','Administrators')})")
@@ -245,7 +243,7 @@ def _rule_powershell_download(ev: WinEvent):
 def _rule_suspicious_powershell(ev: WinEvent):
     script = ev.data.get("ScriptBlockText", "")
     if _PS_DOWNLOAD.search(script) or not _SUSPICIOUS_PS.search(script):
-        return None  # parsiuntimą praneša win_powershell_download: vienas blokas — vienas alertas
+        return None  # apie parsiuntimą praneša win_powershell_download: vienas blokas — vienas įspėjimas
     snippet = script[:160]
     return (snippet, f"Įtartinas PowerShell scenarijus: {snippet}")
 
@@ -309,7 +307,7 @@ def _rule_download_tool(ev: WinEvent):
 
 def _rule_startup_persistence(ev: WinEvent):
     target = ev.data.get("TargetFilename", "")
-    if "\\Start Menu\\Programs\\Startup\\" not in target and "\\Startup\\" not in target:
+    if "\\Startup\\" not in target:
         return None
     return (target, f"Failas įrašytas į paleisties (Startup) aplanką: {target} "
                     f"(procesas {ev.image_name()}) — užsitvirtinimas")
@@ -320,7 +318,7 @@ def _rule_lolbin_network(ev: WinEvent):
         return None
     dest = ev.data.get("DestinationIp", "")
     if not dest or _PRIVATE_IP.match(dest):
-        return None  # vidinis / tuščias adresas — ne eksfiltracija
+        return None
     return (dest, f"LOLBin {ev.image_name()} jungiasi į išorinį {dest}:"
                   f"{ev.data.get('DestinationPort','?')} — galimas įrankio parsiuntimas")
 
@@ -349,14 +347,14 @@ RULE_EVENT_IDS = sorted({eid for rule in _PER_EVENT_RULES if not rule.line_filte
 
 def _event_query(selector: str, event_ids: Iterable[int], line_filter: str = "") -> str:
     # Eilutės filtras eina po event_id sąlygos: taip Loki reguliariąją išraišką taiko tik taisyklės
-    # įvykiams, ne kiekvienai lango eilutei (išmatuota OTRF duomenyse: vid. 41 ms vietoje 1,07 s).
+    # įvykiams, ne kiekvienai lango eilutei, ir užklausa trunka daug trumpiau.
     ids = "|".join(map(str, sorted(event_ids)))
     postfilter = f" |~ `{line_filter}`" if line_filter else ""
     return f'{selector} | json event_id="event_id" | event_id=~"{ids}"{postfilter}'
 
-# Agregacijos slenksčiai
+
 FAILED_LOGON_THRESHOLD = 5     # 4625 iš to paties IP
-SPRAY_DISTINCT_USERS = 5       # 4625: skirtingi vartotojai iš to paties IP
+SPRAY_DISTINCT_USERS = 5       # 4625: skirtingi naudotojai iš to paties IP
 DISCOVERY_BURST_THRESHOLD = 4  # Sysmon 1 discovery procesai per host
 
 
@@ -367,7 +365,7 @@ class WindowsRuleDetector:
         self.loki = loki
         self.sel = selectors or Selectors()
 
-    def _alert(self, now, alert_type, severity, description, host="", ip="", details=None, sample=""):
+    def _alert(self, now, alert_type, severity, description, details, sample, host="", ip=""):
         return Alert(
             timestamp=now.isoformat(),
             severity=severity,
@@ -376,8 +374,8 @@ class WindowsRuleDetector:
             description=description,
             source_host=host,
             source_ip=ip,
-            details=details or {},
-            sample_lines=[sample] if sample else [],
+            details=details,
+            sample_lines=[sample],
             attack_techniques=attack_catalog.techniques_for(alert_type),
         )
 
@@ -406,7 +404,7 @@ class WindowsRuleDetector:
                     key, description = result
                     alerts.append(self._alert(
                         now, rule.alert_type, rule.severity, description,
-                        host=key if rule.key_as == "host" else ev.computer,
+                        host=ev.computer,
                         ip=key if rule.key_as == "ip" else "",
                         details={"event_id": ev.event_id, "key": key},
                         sample=ev.raw))

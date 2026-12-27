@@ -1,29 +1,27 @@
 """
-Paslaugų sveikatos tikrinimas su kešavimu.
-Indirektas tikrinimas per Loki duomenų šviežumą.
+Paslaugų būklės tikrinimas: Loki ir Alloy — tiesiogiai, syslog-ng ir galinių įrenginių — pagal
+naujausius jų žurnalus, detektoriaus — pagal gyvybės signalo failą.
 """
 from __future__ import annotations
 
 import asyncio
 import datetime
-import logging
 import os
 import time
 
-from app.log_selectors import LOG_JOBS, logs_selector
+import httpx
+
+from app.log_selectors import logs_selector
 from app.models.schemas import HealthStatus, ServiceHealth
 from app.services.loki_client import AsyncLokiClient
-
-logger = logging.getLogger(__name__)
 
 ANOMALY_DB_PATH = os.getenv("ANOMALY_DB_PATH", "/data/anomaly_history.json")
 # Detektorius liečia šį failą kiekvieno ciklo pradžioje (bendras anomaly-data volume).
 DETECTOR_HEARTBEAT_PATH = os.path.join(os.path.dirname(ANOMALY_DB_PATH), "detector.alive")
 _HEARTBEAT_MAX_AGE = 120.0  # sekundės — kaip detektoriaus Docker healthcheck
-# Alloy būklės (readiness) endpoint'as — pakeitė Promtail.
 ALLOY_READY_URL = os.getenv("ALLOY_READY_URL", "http://alloy:12345/-/ready")
 _CACHE_TTL = 30.0  # sekundės
-# Galinių įrenginių agentų telemetrija (Windows / Linux Alloy per šliuzą).
+# Galinių įrenginių agentų telemetrija (Windows / Linux Alloy per priėmimo mazgą).
 _ENDPOINT_SELECTOR = '{job=~"windows|linux_endpoint"}'
 
 
@@ -39,37 +37,36 @@ def _ago(seconds: float) -> str:
 
 class HealthChecker:
     """
-    Tikrina paslaugų būklę ir kešuoja rezultatus 30s.
-    Naudoja asyncio.Task sargą kad lygiagretūs užklausos nenaudotų Loki du kartus.
+    Tikrina paslaugų būklę ir rezultatą 30 s laiko atmintyje. Tuo pat metu gautos užklausos laukia
+    to paties tikrinimo, todėl Loki neapkraunamas kelis kartus.
     """
 
-    def __init__(self, loki: AsyncLokiClient, *, demo_mode: bool = False):
+    def __init__(self, loki: AsyncLokiClient, client: httpx.AsyncClient, *, demo_mode: bool = False):
         self.demo_mode = demo_mode
         self._loki = loki
+        self._client = client
         self._cached: HealthStatus | None = None
         self._cached_at: float = 0.0
         self._in_flight: asyncio.Task[HealthStatus] | None = None
 
     async def get_status(self) -> HealthStatus:
         now = time.monotonic()
-        # Grąžiname kešą jei dar galioja
         if self._cached and (now - self._cached_at) < _CACHE_TTL:
             return self._cached
 
-        # Jei jau vyksta užklausa — laukiame jos rezultato (ne naujos)
-        if self._in_flight and not self._in_flight.done():
-            return await self._in_flight
+        if self._in_flight is None or self._in_flight.done():
+            self._in_flight = asyncio.create_task(self._refresh())
+        # shield: vienam laukiančiajam atsijungus tikrinimas nenutrūksta kitiems.
+        return await asyncio.shield(self._in_flight)
 
-        self._in_flight = asyncio.create_task(self._fetch())
-        result = await self._in_flight
-        self._cached = result
+    async def _refresh(self) -> HealthStatus:
+        self._cached = await self._fetch()
         self._cached_at = time.monotonic()
-        return result
+        return self._cached
 
     async def _fetch(self) -> HealthStatus:
         services: list[ServiceHealth] = []
 
-        # --- Loki ---
         loki_ready = await self._loki.is_ready()
         services.append(ServiceHealth(
             name="loki",
@@ -78,8 +75,6 @@ class HealthChecker:
             message="Veikia normaliai" if loki_ready else "Nepasiekiama",
         ))
 
-        # --- syslog-ng: per duomenų šviežumą ---
-        # Jei Loki neveikia, negalime nieko spręsti apie šaltinius — žymime kaip nežinoma.
         if loki_ready:
             syslog_status, syslog_msg = await self._check_data_freshness()
         else:
@@ -92,7 +87,6 @@ class HealthChecker:
             message=syslog_msg,
         ))
 
-        # --- Alloy: per readiness endpoint'ą (tiesiogiai, nepriklauso nuo Loki) ---
         alloy_status, alloy_msg = await self._check_alloy_ready()
         services.append(ServiceHealth(
             name="alloy",
@@ -101,8 +95,7 @@ class HealthChecker:
             message=alloy_msg,
         ))
 
-        # --- Galinių įrenginių telemetrija (Windows / Linux) — jei per 7 d. buvo bent vienas ---
-        if loki_ready and ("windows" in LOG_JOBS or "linux_endpoint" in LOG_JOBS):
+        if loki_ready:
             ep_status, ep_msg = await self._check_endpoint_telemetry()
             if ep_status is not None:
                 services.append(ServiceHealth(
@@ -112,7 +105,6 @@ class HealthChecker:
                     message=ep_msg,
                 ))
 
-        # --- Anomaly detector: per failo modifikacijos laiką ---
         detector_status, detector_msg = self._check_detector_health()
         services.append(ServiceHealth(
             name="anomaly-detector",
@@ -121,7 +113,6 @@ class HealthChecker:
             message=detector_msg,
         ))
 
-        # Bendroji būklė
         statuses = [s.status for s in services]
         if "critical" in statuses:
             overall = "critical"
@@ -138,10 +129,7 @@ class HealthChecker:
         )
 
     async def _check_data_freshness(self) -> tuple[str, str]:
-        """
-        Tikrina ar paskutinis logas Loki yra ne senesnis nei 5 minutės.
-        Netiesiogiai parodo, ar syslog-ng ir Alloy veikia.
-        """
+        """Ar per paskutines 5 min Loki gavo žurnalų: netiesiogiai parodo, ar veikia syslog-ng ir Alloy."""
         now = datetime.datetime.now(datetime.timezone.utc)
         start = now - datetime.timedelta(minutes=5)
 
@@ -149,7 +137,6 @@ class HealthChecker:
         if lines:
             return "ok", "Žurnalai gaunami reguliariai"
 
-        # Patikriname ar apskritai yra duomenų (galbūt tiesiog tylu)
         start_1h = now - datetime.timedelta(hours=1)
         lines_1h = await self._loki.query_range(logs_selector(), start=start_1h, end=now, limit=1)
         if lines_1h:
@@ -159,7 +146,7 @@ class HealthChecker:
     async def _check_endpoint_telemetry(self) -> tuple[str | None, str]:
         """
         Windows / Linux agentų telemetrijos šviežumas. Grąžina (None, "") tik jei per 7 d.
-        jos nebuvo (nerodome paslaugos vartotojams be galinių įrenginių); visam parkui
+        jos nebuvo (nerodome paslaugos naudotojams be galinių įrenginių); visam parkui
         nutilus lieka įspėjimas, o ne dingstanti eilutė.
         """
         now = datetime.datetime.now(datetime.timezone.utc)
@@ -171,25 +158,20 @@ class HealthChecker:
         newest = await self._loki.query_range(
             _ENDPOINT_SELECTOR, start=now - datetime.timedelta(days=7), end=now, limit=1)
         if not newest:
-            return None, ""  # endpoint'ų nėra — paslaugos nerodome
+            return None, ""
         age = now.timestamp() - int(newest[0]["timestamp"]) / 1e9
         return "warning", f"Telemetrijos negaunama — paskutinė gauta prieš {_ago(age)}"
 
     async def _check_alloy_ready(self) -> tuple[str, str]:
-        """Tikrina Alloy /-/ready endpoint'ą tiesiogiai (nepriklauso nuo Loki)."""
         try:
-            resp = await self._loki._client.get(ALLOY_READY_URL, timeout=5)
+            resp = await self._client.get(ALLOY_READY_URL, timeout=5)
             if resp.status_code == 200:
                 return "ok", "Veikia normaliai"
             return "warning", f"Netikėtas atsakymas ({resp.status_code})"
-        except Exception:  # noqa: BLE001 — tinklo klaida = nepasiekiamas
+        except Exception:  # tinklo klaida = nepasiekiamas
             return "critical", "Nepasiekiamas"
 
     def _check_detector_health(self) -> tuple[str, str]:
-        """
-        Tikrina anomalijų detektoriaus gyvybės signalą (heartbeat failo amžių).
-        Nesant failo arba jam pasenus detektorius neveikia — aptikimas nevyksta.
-        """
         try:
             age = time.time() - os.path.getmtime(DETECTOR_HEARTBEAT_PATH)
         except OSError:

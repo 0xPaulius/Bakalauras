@@ -1,8 +1,4 @@
-"""
-Frontend logika, kurios statiniai testai nepatikrina: paskutinės valandos įspėjimų langas
-(grėsmių plytelė, meniu skaičius, žemėlapio spalva), įrenginio atitikimas kaip backend
-_matches, ir LT tekstų atsarga iš backend. Paleidžiama per Node (be naršyklės); be Node — praleidžiama.
-"""
+"""Sąsajos logika, kurios statiniai testai nepatikrina. Paleidžiama per Node; be jo testai praleidžiami."""
 from __future__ import annotations
 
 import shutil
@@ -18,7 +14,7 @@ SCRIPT = r"""
 import assert from "node:assert/strict";
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
 const w = await import("./js/alert-window.js");
-const { I18N, alertTitle, serverText, serviceLabel, t } = await import("./js/i18n.js");
+const { I18N, alertTitle, detailLabel, serverText, serviceLabel, t } = await import("./js/i18n.js");
 const { state } = await import("./js/state.js");
 
 const now = Date.parse("2026-11-03T10:30:00Z");
@@ -38,7 +34,7 @@ const points = [{time: at(-2)}, {time: at(0)}];
 const events = [-4, -2, -1, 0, 1].map(m => rule("high", m));
 assert.deepEqual(w.alertsPerInterval(points, 120, events), [1, 2]);
 
-// Grėsmės: taisyklių įspėjimai nuo vidutinio lygio per valandą; statistiniai šuoliai ir „low" — ne
+// Grėsmės: taisyklių įspėjimai nuo vidutinio lygio per valandą; statistiniai šuoliai ir „low“ — ne
 const alerts = [rule("medium", -5), rule("critical", -10), rule("low", -1), rule("high", -90),
                 { ...rule("critical", -2), detection_method: "statistical" }, rule("toString", -1)];
 assert.deepEqual(w.recentThreats(alerts, now).map(a => a.severity), ["medium", "critical"]);
@@ -64,23 +60,33 @@ state.lang = "lt";
 assert.equal(alertTitle("win_suspicious_powershell", "Windows: įtartinas PowerShell scenarijus"),
              "Windows: įtartinas PowerShell scenarijus");
 assert.equal(t("health_ok"), "Sistema veikia");
+assert.equal(t("info_hostname_label"), "Įrenginio vardas");
+assert.equal(detailLabel("attempts"), "Bandymai");
+assert.equal(detailLabel("users"), "Naudotojai");
+assert.deepEqual(Object.keys(I18N.lt.detail_labels).sort(), Object.keys(I18N.en.detail_labels).sort());
+const { formatDetailValue } = await import("./js/format.js");
+assert.equal(formatDetailValue({log_count: 7}), "Įrašų skaičius: 7");
 assert.equal(t("cards_scope")(20), "iš 20 naujausių");
 assert.equal(t("cards_scope")(1), "iš 1 naujausio");
 assert.equal(t("cards_scope")(21), "iš 21 naujausio");
 assert.equal(t("cards_scope")(11), "iš 11 naujausių");
-// Serverio tekstai (sveikatos juosta, API klaidos): LT — kaip atėjo, EN — išversti, nežinomi — kaip yra
+// Serverio tekstai (sistemos būklė, API klaidos): lietuviškoje sąsajoje nekeičiami, angliškoje verčiami,
+// o nežinomi rodomi nepakeisti
 const loki = { name: "loki", label: "Žurnalų saugykla (Loki)" };
 assert.equal(serverText("Veikia normaliai"), "Veikia normaliai");
 assert.equal(serviceLabel(loki), "Žurnalų saugykla (Loki)");
 state.lang = "en";
 assert.equal(serverText("Veikia normaliai"), "Running normally");
+assert.equal(t("info_hostname_label"), "Hostname");
+assert.equal(detailLabel("attempts"), "Attempts");
+assert.equal(detailLabel("users"), "Users");
 assert.equal(serverText("Neteisingas IPv4 adresas"), "Invalid IPv4 address");
 assert.equal(serverText("Netikėtas atsakymas (503)"), "Unexpected response (503)");
 assert.equal(serverText("Telemetrijos negaunama — paskutinė gauta prieš 40 min"), "No telemetry — last received 40 min ago");
 assert.equal(serverText("Telemetrijos negaunama — paskutinė gauta prieš 3 val."), "No telemetry — last received 3 h ago");
 assert.equal(serverText("Telemetrijos negaunama — paskutinė gauta prieš 2 d."), "No telemetry — last received 2 d ago");
 assert.equal(serverText("Neatsako — paskutinis gyvybės signalas prieš 7 min"), "Not responding — last heartbeat 7 min ago");
-assert.equal(serverText("Nepavyko išsiųsti: timed out"), "Failed to send: timed out");
+assert.equal(serverText("Nepavyko išsiųsti bandomojo pranešimo (HTTP 404)"), "Could not send the test notification (HTTP 404)");
 for (const raw of ["HTTP 500", "", "constructor", "toString", "__proto__"]) assert.equal(serverText(raw), raw);
 assert.equal(serviceLabel(loki), "Log storage (Loki)");
 assert.equal(serviceLabel({ name: "constructor", label: "Nauja paslauga" }), "Nauja paslauga");
@@ -170,6 +176,86 @@ console.log("OK");
 """
 
 
+STREAM_SCRIPT = r"""
+import assert from "node:assert/strict";
+const store = new Map([["auth_token", "SESIJOS-ZETONAS"]]);
+globalThis.sessionStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v),
+                              removeItem: k => store.delete(k) };
+globalThis.localStorage = { getItem: () => null, setItem: () => {} };
+const located = [];
+globalThis.window = { location: { replace: url => located.push(url) } };
+
+// Netikri laikmačiai: pakartotinis jungimasis paleidžiamas tik runTimer() metu.
+const timers = [];
+globalThis.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+globalThis.clearTimeout = () => {};
+const settle = () => new Promise(resolve => setImmediate(resolve));
+const runTimer = async () => { const tm = timers.shift(); tm.fn(); await settle(); return tm.ms; };
+
+const requests = [];
+let answers = [];
+globalThis.fetch = async (url, options) => {
+  requests.push({ url, method: options.method, auth: options.headers.Authorization });
+  const answer = answers.shift();
+  if (answer instanceof Error) throw answer;
+  return { status: 200, ok: true, json: async () => answer };
+};
+const sources = [];
+globalThis.EventSource = class {
+  constructor(url) { this.url = url; this.closed = false; this.listeners = {}; sources.push(this); }
+  addEventListener(name, fn) { this.listeners[name] = fn; }
+  close() { this.closed = true; }
+};
+
+const { logout, openStream } = await import("./js/api.js");
+const { state } = await import("./js/state.js");
+
+const live = [];
+const got = [];
+answers = [{ ticket: "raktas/1" }];
+openStream({ alerts: data => got.push(data) }, value => live.push(value));
+await settle();
+// Sesijos žetonas siunčiamas tik antraštėje, o SSE adrese yra vienkartinis raktas.
+assert.deepEqual(requests, [{ url: "/api/stream/ticket", method: "POST", auth: "Bearer SESIJOS-ZETONAS" }]);
+assert.equal(sources.length, 1);
+assert.equal(sources[0].url, "/api/stream?ticket=raktas%2F1");
+sources[0].onopen();
+assert.deepEqual(live, [true]);
+sources[0].listeners.alerts({ data: '{"count": 2}' });
+sources[0].listeners.alerts({ data: "sugadinta" });
+assert.deepEqual(got, [{ count: 2 }]);
+
+// Nutrūkus ryšiui panaudotas adresas nekartojamas: po 3 s prašoma naujo rakto.
+answers = [{ ticket: "raktas2" }];
+sources[0].onerror();
+assert.equal(sources[0].closed, true);
+assert.deepEqual(live, [true, false]);
+assert.equal(await runTimer(), 3000);
+assert.equal(requests.length, 2);
+assert.equal(sources[1].url, "/api/stream?ticket=raktas2");
+
+// Nepavykus gauti rakto (serveris nepasiekiamas) bandoma dar kartą.
+answers = [new Error("tinklas"), { ticket: "raktas3" }];
+sources[1].onerror();
+await runTimer();
+assert.equal(sources.length, 2);
+assert.equal(timers.length, 1);
+await runTimer();
+assert.equal(sources[2].url, "/api/stream?ticket=raktas3");
+
+// Atsijungus jungtis uždaroma ir naujų raktų nebeprašoma.
+logout();
+assert.equal(sources[2].closed, true);
+assert.equal(state.stream, null);
+assert.deepEqual(located, ["/login"]);
+sources[2].onerror();
+assert.equal(timers.length, 0);
+assert.equal(requests.length, 4);
+assert.ok(sources.every(source => !source.url.includes("SESIJOS-ZETONAS")));
+console.log("OK");
+"""
+
+
 def _run_node(script: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run([NODE, "--input-type=module", "-e", script], cwd=STATIC,
                           capture_output=True, text=True, timeout=60, check=False)
@@ -184,8 +270,14 @@ def test_alert_window_and_i18n_fallbacks():
 
 @pytest.mark.skipif(NODE is None, reason="Node nėra — frontend logikos testas praleidžiamas")
 def test_trailing_throttle_keeps_the_last_request():
-    # ATT&CK aprėptis perkraunama SSE „alerts" įvykiu ne dažniau kaip kas 10 s; „alerts"
-    # siunčiamas tik pasikeitus, tad lango viduje gautas įvykis turi būti atidėtas, ne prarastas.
+    # Lango viduje gautas įvykis turi būti atidėtas, ne prarastas (main.js attackCoverageRefresh).
     proc = _run_node(THROTTLE_SCRIPT)
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+    assert proc.stdout.strip().endswith("OK")
+
+
+@pytest.mark.skipif(NODE is None, reason="Node nėra — frontend logikos testas praleidžiamas")
+def test_stream_uses_one_time_keys_and_reconnects():
+    proc = _run_node(STREAM_SCRIPT)
     assert proc.returncode == 0, proc.stderr or proc.stdout
     assert proc.stdout.strip().endswith("OK")

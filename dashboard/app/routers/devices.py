@@ -1,9 +1,6 @@
 """
-Įrenginių API maršrutai.
-
-Leidžia registruoti demonstracinius įrenginius (pavadinimas + IP + OS),
-generuoti jiems normalų srautą (fone) ir paleisti demonstracinę ataką,
-kurią aptinka tikras anomaly-detector.
+Įrenginių API maršrutai: registruoti įrenginiai, žemėlapis, vieno įrenginio detalės ir
+demonstracinės atakos.
 """
 from __future__ import annotations
 
@@ -31,7 +28,7 @@ from app.models.schemas import (
 )
 from app.services.alert_reader import AlertReader
 from app.services.device_details import DeviceDetailsService, DeviceNotFound
-from app.services.device_monitor import DeviceMonitor, alert_summary
+from app.services.device_monitor import DeviceMonitor, alerts_for_device
 from app.services.device_registry import DeviceRegistry
 from app.services.syslog_emitter import SyslogEmitter
 
@@ -39,9 +36,9 @@ router = APIRouter(prefix="/api/devices", tags=["devices"], dependencies=[Depend
 
 
 def _annotate(device: dict, reader: AlertReader) -> Device:
-    """Priskiria įrenginiui įspėjimų skaičių ir blogiausią sunkumą iš alertų istorijos."""
-    count, worst = alert_summary(device.get("ip", ""), device.get("hostname", ""), reader.read_all())
-    return Device(**device, alert_count=count, worst_severity=worst)
+    """Priskiria įrenginiui įspėjimų skaičių iš jų istorijos."""
+    alerts = alerts_for_device(device.get("ip", ""), device.get("hostname", ""), reader.read_all())
+    return Device(**device, alert_count=len(alerts))
 
 
 @router.get("", response_model=DeviceList)
@@ -80,7 +77,7 @@ async def create_device(
     registry: Annotated[DeviceRegistry, Depends(get_device_registry)],
     reader: Annotated[AlertReader, Depends(get_alert_reader)],
 ) -> Device:
-    """Registruoja naują įrenginį. Normalus srautas pradedamas generuoti automatiškai."""
+    """Registruoja naują įrenginį. Demonstraciniam (`synthetic`) srautas generuojamas automatiškai."""
     try:
         device = registry.add(
             name=payload.name, ip=payload.ip, os_type=payload.os, os_version=payload.os_version,
@@ -88,6 +85,8 @@ async def create_device(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail="Nepavyko išsaugoti pakeitimo") from exc
     return _annotate(device, reader)
 
 
@@ -97,7 +96,11 @@ async def delete_device(
     registry: Annotated[DeviceRegistry, Depends(get_device_registry)],
 ) -> dict:
     """Pašalina įrenginį pagal ID."""
-    if not registry.delete(device_id):
+    try:
+        found = registry.delete(device_id)
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail="Nepavyko išsaugoti pakeitimo") from exc
+    if not found:
         raise HTTPException(status_code=404, detail="Įrenginys nerastas")
     return {"detail": "Įrenginys pašalintas"}
 

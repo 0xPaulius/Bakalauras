@@ -69,20 +69,20 @@ def attacks_table(metrics: dict, caption: str, label: str) -> str:
 
 def technique_table(metrics: dict, caption: str, label: str) -> str:
     """RQ2: ATT&CK technikų aptikimas (tik rinkiniams su technikomis)."""
-    tr = metrics.get("technique_recall", {})
+    tr = metrics["technique_recall"]
     rows = [
-        f"{r['technique']} & {'taip' if r.get('has_rule') else '--'} "
-        f"& {r.get('detected_mapped', 0)}/{r.get('evaluable', r['intervals'])} "
+        f"{r['technique']} & {'taip' if r['has_rule'] else '--'} "
+        f"& {r['detected_mapped']}/{r.get('evaluable', r['intervals'])} "
         f"& {r.get('detected_partial', 0)} & {r.get('excluded', 0)} "
         f"& {', '.join(a.replace('_', r'\_') for a in r['alert_types']) or '--'} \\\\"
-        for r in tr.get("techniques", [])
+        for r in tr["techniques"]
     ]
     header = (rf"\multicolumn{{6}}{{l}}{{{_rule_covered_summary(tr)}}} \\"
               + "\n" + r"\midrule")
     return "\n".join([
         r"\begin{table}[H]", r"\centering", rf"\caption{{{caption}}}", rf"\label{{{label}}}",
         r"\begin{tabular}{llrrrl}", r"\toprule",
-        r"Technika & Taisyklė & Aptikta / vertinta & Dalinai & Neįvertinta & Visi alert tipai \\",
+        r"Technika & Taisyklė & Aptikta / vertinta & Iš dalies & Neįvertinta & Visi įspėjimų tipai \\",
         r"\midrule", header, *rows, r"\bottomrule", r"\end{tabular}", r"\end{table}",
     ])
 
@@ -91,8 +91,8 @@ def _rule_covered_summary(tr: dict) -> str:
     """Antraštės eilutė: mikro recall su Clopper–Pearson CI ir makro recall."""
     agg = tr.get("rule_covered") or {}
     if not agg.get("tests"):
-        return (f"Aptikta atitinkama taisykle {tr.get('detected_mapped', 0)}/{tr.get('total', 0)} "
-                f"technikų (taisyklė yra {tr.get('with_rule', 0)})")
+        return (f"Aptikta atitinkama taisykle {tr['detected_mapped']}/{tr['total']} "
+                f"technikų (taisyklę turi {tr['with_rule']})")
     lo, hi = agg["micro_ci95"]
     return (f"Technikos su taisykle ({agg['techniques']}): mikro recall {agg['hits']}/{agg['tests']} = "
             rf"{agg['micro_recall']:.2f} (95\,\% CI {lo:.2f}--{hi:.2f}), "
@@ -134,30 +134,19 @@ def timeline_figure(ticks_path: Path, meta_path: Path, out_path: Path) -> Path |
 def write_report(metrics_path: Path, ticks_path: Path, meta_path: Path, out_dir: Path) -> list[Path]:
     metrics = json.loads(Path(metrics_path).read_text())
     out_dir.mkdir(parents=True, exist_ok=True)
-    name = metrics["dataset"]
-    safe = name.replace("_", "-")
-    written = []
-    tables = out_dir / "tables.tex"
+    name = metrics["dataset"].replace("_", r"\_")
+    safe = metrics["dataset"].replace("_", "-")
     sections = [
-        layers_table(metrics, f"Aptikimo sluoksnių tikslumas ({name.replace('_', r'\_')})",
-                     f"tab:eval-{safe}"),
+        layers_table(metrics, f"Aptikimo sluoksnių tikslumas ({name})", f"tab:eval-{safe}"),
+        layers_table(metrics, "Aptikimo sluoksnių tikslumas nepersidengiančiuose "
+                              f"{metrics['window_minutes']} min languose ({name})",
+                     f"tab:eval-windowed-{safe}", key="layers_windowed"),
+        attacks_table(metrics, f"Atakų fazių aptikimo vėlinimas ({name})", f"tab:eval-attacks-{safe}"),
     ]
-    if "layers_windowed" in metrics:
-        sections.append(layers_table(
-            metrics, f"Aptikimo sluoksnių tikslumas nepersidengiančiuose "
-                     f"{metrics['window_minutes']} min languose ({name.replace('_', r'\_')})",
-            f"tab:eval-windowed-{safe}", key="layers_windowed"))
-    sections += [
-        attacks_table(metrics, f"Atakų fazių aptikimo vėlinimas ({name.replace('_', r'\_')})",
-                      f"tab:eval-attacks-{safe}"),
-    ]
-    if metrics.get("technique_recall", {}).get("total"):
-        sections.append(technique_table(
-            metrics, f"ATT\\&CK technikų aptikimas ({name.replace('_', r'\_')})",
-            f"tab:eval-attack-coverage-{safe}"))
+    if metrics["technique_recall"]["total"]:
+        sections.append(technique_table(metrics, f"ATT\\&CK technikų aptikimas ({name})",
+                                        f"tab:eval-attack-coverage-{safe}"))
+    tables = out_dir / "tables.tex"
     tables.write_text("\n\n".join(sections) + "\n")
-    written.append(tables)
     figure = timeline_figure(ticks_path, meta_path, out_dir / "timeline.pdf")
-    if figure:
-        written.append(figure)
-    return written
+    return [tables, figure] if figure else [tables]

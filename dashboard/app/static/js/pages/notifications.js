@@ -1,7 +1,7 @@
 // Pranešimų (webhook) nustatymų puslapis.
 
 import { el } from "../dom.js";
-import { apiSend, fetchJSON } from "../api.js";
+import { apiSend } from "../api.js";
 import { serverText, t } from "../i18n.js";
 
 function setNotifyStatus(msg, kind) {
@@ -22,15 +22,15 @@ function notifyPayload() {
   };
 }
 
-async function loadNotificationSettings() {
+export async function loadNotificationSettings() {
   try {
-    const s = await fetchJSON("/api/notifications/settings");
+    const s = await apiSend("/api/notifications/settings", "GET");
     const en = el("notify-enabled"); if (en) en.checked = !!s.enabled;
     const wh = el("notify-webhook"); if (wh) wh.value = s.webhook_url || "";
     const ms = el("notify-min-severity"); if (ms) ms.value = s.min_severity || "medium";
     setNotifyStatus("");
   } catch (e) {
-    console.error("Notifications:", e);
+    setNotifyStatus(serverText(e.message), "error");
   }
 }
 
@@ -54,7 +54,7 @@ async function testNotification() {
   setNotifyStatus(t("notify_test_running"));
   try {
     await apiSend("/api/notifications/test", "POST", notifyPayload());
-    setNotifyStatus(t("notify_test_sent"), "ok");   // savas tekstas: serverio „detail" tik lietuviškas
+    setNotifyStatus(t("notify_test_sent"), "ok");   // savas tekstas: serverio „detail“ tik lietuviškas
   } catch (e) {
     setNotifyStatus(serverText(e.message) || t("notify_test_error"), "error");
   } finally {
@@ -66,5 +66,3 @@ export function init() {
   el("notify-save-btn")?.addEventListener("click", saveNotificationSettings);
   el("notify-test-btn")?.addEventListener("click", testNotification);
 }
-
-export const load = loadNotificationSettings;

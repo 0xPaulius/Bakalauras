@@ -1,15 +1,15 @@
 // Apžvalgos puslapis: rodikliai, laiko intervalas, srauto grafikas, svarbiausi įvykiai.
 
-import { el, setText } from "../dom.js";
+import { el, emptyRow, setText } from "../dom.js";
 import { state } from "../state.js";
 import { sevLabel, t } from "../i18n.js";
 import { numFmt, relTime } from "../format.js";
 import { alertRow } from "../alert-dialog.js";
 import { recentThreats, worstSeverity } from "../alert-window.js";
 import { applyAxes, timeLabels, themeOptions, token, track } from "../charts.js";
+import { fillDeviceSelect } from "./device-meta.js";
 
-// main.js duomenų įkėlimo funkcijos (puslapiai main.js neimportuoja).
-let ctx = {};
+let ctx = {};   // main.js funkcijos, gaunamos per init()
 
 const TIME_RANGES = [
   { h: 1,   key: "range_1h"  },
@@ -40,7 +40,7 @@ export function renderRangeMenu() {
 }
 
 function toggleRangeMenu(ev) {
-  if (ev) ev.stopPropagation();
+  ev.stopPropagation();
   const menu = el("range-menu");
   el("range-btn").setAttribute("aria-expanded", String(!menu.classList.toggle("hidden")));
 }
@@ -61,8 +61,7 @@ function setRange(hours) {
 
 function errorCount() {
   if (!state.current) return 0;
-  // Alloy iš syslog-ng išgauna tik standartines syslog severity etiketes:
-  // emerg, alert, crit, err, warning, notice, info, debug. Skaičiuojame klaidų lygius.
+  // Syslog klaidų lygiai, pavadinti kaip syslog-ng ${LEVEL}.
   const s = state.current.by_severity || {};
   return (s.emerg || 0) + (s.alert || 0) + (s.crit || 0) + (s.err || 0);
 }
@@ -117,7 +116,7 @@ export function renderTrafficChart() {
       labels,
       datasets: [{
         data: values,
-        backgroundColor: token("--accent"),
+        backgroundColor: token("--accent"),   // be spalvos Chart.js parinktų savo
         maxBarThickness: 26,
       }],
     },
@@ -156,22 +155,8 @@ function onTrafficDeviceChange() {
 export function populateTrafficDeviceSelect() {
   const sel = el("traffic-device-select");
   if (!sel) return;
-  const cur = state.trafficHost;
-  sel.textContent = "";
-  const optAll = document.createElement("option");
-  optAll.value = "";
-  optAll.textContent = t("dev_all");
-  sel.appendChild(optAll);
-  state.devices.forEach(d => {
-    const o = document.createElement("option");
-    o.value = d.hostname;
-    o.textContent = d.ip ? `${d.name} (${d.ip})` : d.name;
-    sel.appendChild(o);
-  });
-  sel.value = cur;
-  if (sel.value !== cur) {            // anksčiau pasirinktas įrenginys dingo iš sąrašo
+  if (fillDeviceSelect(sel, state.trafficHost) !== state.trafficHost) {   // įrenginys dingo iš sąrašo
     state.trafficHost = "";
-    sel.value = "";
     reloadChart();
   }
 }
@@ -188,16 +173,6 @@ export function renderTrafficDeviceStats() {
   setText("tds-alerts",   String(d.alert_count || 0));
 }
 
-function emptyRow(tbody, cols, text) {
-  const tr = document.createElement("tr");
-  const td = document.createElement("td");
-  td.colSpan = cols;
-  td.className = "empty";
-  td.textContent = text;
-  tr.appendChild(td);
-  tbody.appendChild(tr);
-}
-
 function renderKeyEvents() {
   const tbody = el("key-events-table");
   if (!tbody) return;
@@ -206,8 +181,7 @@ function renderKeyEvents() {
   state.alerts.slice(0, 4).forEach(a => tbody.appendChild(alertRow(a)));
 }
 
-// Taisyklių įspėjimai nuo vidutinio lygio per paskutinę valandą: raudona — jei yra aukšto ar
-// kritinio, geltona — jei tik vidutinio, neutrali — kai grėsmių nėra.
+// Plytelė raudona, kai yra aukšto ar kritinio lygio grėsmių, geltona — kai tik vidutinio.
 function renderThreats() {
   const threats = recentThreats(state.windowAlerts);
   const worst = worstSeverity(threats);
@@ -219,7 +193,6 @@ function renderThreats() {
 
 const SEVERITIES = ["critical", "high", "medium", "low"];
 
-// Tie patys 20 naujausių įspėjimų, suskirstyti pagal lygį.
 function renderSeverityBreakdown() {
   const box = el("sev-breakdown");
   if (!box) return;
@@ -253,7 +226,6 @@ function renderSeverityBreakdown() {
   });
 }
 
-// Viskas, kas priklauso nuo įspėjimų sąrašo (kviečiama ir gavus naujus įspėjimus).
 export function renderAlertPanels() {
   renderKeyEvents();
   renderThreats();

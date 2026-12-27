@@ -14,33 +14,27 @@ from dataclasses import dataclass, field
 
 import requests
 
-# ============================================================
-# Konfigūracija
-# ============================================================
-
 LOKI_URL = os.getenv("LOKI_URL", "http://loki:3100")
 CHECK_INTERVAL = int(os.getenv("CHECK_INTERVAL", "60"))
 SSH_BRUTE_THRESHOLD = int(os.getenv("SSH_BRUTE_THRESHOLD", "5"))
 LOG_SPIKE_MULTIPLIER = float(os.getenv("LOG_SPIKE_MULTIPLIER", "3.0"))
-ALERT_WEBHOOK_URL = os.getenv("ALERT_WEBHOOK_URL", "")
 ALERT_COOLDOWN_SECONDS = int(os.getenv("ALERT_COOLDOWN_SECONDS", "300"))
-# Kiek žalių log eilučių (įrodymų) saugoti prie kiekvieno alerto.
+# Kiek žurnalo eilučių (įrodymų) saugoti prie kiekvieno įspėjimo.
 SAMPLE_LINE_LIMIT = int(os.getenv("SAMPLE_LINE_LIMIT", "15"))
 # Statistinio baseline'o langas laiku (ne ciklų skaičiumi), kad nepriklausytų nuo CHECK_INTERVAL.
 BASELINE_WINDOW_HOURS = float(os.getenv("BASELINE_WINDOW_HOURS", "24"))
-# ML sluoksnis gyvame cikle numatytai išjungtas — kėlė per daug klaidingų teigiamų.
+# ML sluoksnis pagal numatytuosius nustatymus išjungtas, nes nuolatinės stebėsenos metu kėlė per daug
+# klaidingų įspėjimų; jo aptikimo kokybė matuojama atkartojant žurnalus (evaluation, `run --ml`).
 ENABLE_ML = os.getenv("ENABLE_ML", "false").strip().lower() in ("1", "true", "yes")
 ML_EVERY_N_CYCLES = int(os.getenv("ML_EVERY_N_CYCLES", "5"))
 # online — modelis permokomas kiekvieną kartą su naujausiais pavyzdžiais;
 # frozen — apmokomas vieną kartą, kai treniravimo buferis prisipildo, ir nebekeičiamas.
 ML_TRAINING_MODE = os.getenv("ML_TRAINING_MODE", "online").strip().lower()
 ML_MAX_TRAINING_SAMPLES = int(os.getenv("ML_MAX_TRAINING_SAMPLES", "500"))
-# Windows endpoint telemetrijos taisyklės (job="windows"). Numatytai įjungtos —
-# be endpoint'ų srautas tiesiog tuščias, tad papildomos apkrovos nėra.
+# Windows ir Linux kompiuterių taisyklės įjungtos ir tada, kai tokių kompiuterių nėra: jų užklausos
+# tiesiog nieko neranda.
 ENABLE_WINDOWS_RULES = os.getenv("ENABLE_WINDOWS_RULES", "true").strip().lower() in ("1", "true", "yes")
 ENABLE_LINUX_RULES = os.getenv("ENABLE_LINUX_RULES", "true").strip().lower() in ("1", "true", "yes")
-# Papildomi LogQL matcher'iai kiekvienam selektoriui (vertinimui, pvz. dataset="ait-fox").
-LOKI_EXTRA_MATCHERS = os.getenv("LOKI_EXTRA_MATCHERS", "")
 DATA_DIR = "/data"
 ANOMALY_DB_PATH = os.path.join(DATA_DIR, "anomaly_history.json")
 
@@ -56,22 +50,17 @@ def utcnow() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc)
 
 
-# ============================================================
-# Duomenų struktūros
-# ============================================================
-
 @dataclass
 class Alert:
-    """Vienas aptiktas anomalijos alertas."""
     timestamp: str
     severity: str          # "low", "medium", "high", "critical"
     detection_method: str  # "rule", "statistical", "ml"
-    alert_type: str        # "ssh_bruteforce", "log_spike", "ml_anomaly", ...
+    alert_type: str        # attack_catalog.CATALOG raktas, pvz., "ssh_bruteforce"
     description: str
     source_host: str = ""
     source_ip: str = ""
     details: dict = field(default_factory=dict)
-    sample_lines: list = field(default_factory=list)  # žali log įrašai, sukėlę alertą
+    sample_lines: list = field(default_factory=list)  # žurnalo eilutės, sukėlusios įspėjimą
     attack_techniques: list = field(default_factory=list)  # MITRE ATT&CK ID, pvz. "T1110.001"
 
     def to_dict(self) -> dict:
@@ -89,18 +78,13 @@ class Alert:
         }
 
 
-# ============================================================
-# LogQL selektoriai
-# ============================================================
-
 @dataclass(frozen=True)
 class Selectors:
     """
-    LogQL srautų selektoriai, kuriuos naudoja detektoriai.
-    `extra_matchers` pridedamas prie kiekvieno selektoriaus — vertinimo metu taip
-    apribojamas vienas duomenų rinkinys (pvz. `dataset="ait-fox"`).
+    LogQL srautų selektoriai. `extra_matchers` pridedamas prie kiekvieno: vertinant
+    taip apsiribojama vienu duomenų rinkiniu (pvz., `dataset="ait-fox"`).
     """
-    extra_matchers: str = LOKI_EXTRA_MATCHERS
+    extra_matchers: str = ""
 
     def stream(self, job: str, *matchers: str) -> str:
         return self._select(f'job="{job}"', *matchers)
@@ -129,13 +113,11 @@ class Selectors:
         return self._select('job=~"linux_endpoint|syslog"')
 
 
-# ============================================================
-# Loki API klientas
-# ============================================================
+class LokiError(Exception):
+    """Loki neatsakė į metrikos užklausą. Kiekis nežinomas, todėl jo negalima laikyti nuliu."""
+
 
 class LokiClient:
-    """Paprastas Loki HTTP API klientas."""
-
     def __init__(self, base_url: str):
         self.base_url = base_url.rstrip("/")
         self.session = requests.Session()
@@ -143,19 +125,11 @@ class LokiClient:
     def query_range(
         self,
         query: str,
-        start: datetime.datetime | None = None,
-        end: datetime.datetime | None = None,
+        start: datetime.datetime,
+        end: datetime.datetime,
         limit: int = 5000,
     ) -> list[dict]:
-        """
-        Vykdo LogQL query per nurodytą laiko langą.
-        Grąžina log eilučių sąrašą.
-        """
-        if end is None:
-            end = utcnow()
-        if start is None:
-            start = end - datetime.timedelta(minutes=5)
-
+        """Žurnalo eilutės per laiko langą: [{"timestamp": ns, "line": str, "labels": {...}}, ...]."""
         params = {
             "query": query,
             "start": int(start.timestamp() * 1e9),
@@ -196,17 +170,11 @@ class LokiClient:
             logger.error(f"Loki query klaida: {e}")
             return []
 
-    def instant_query(
-        self,
-        query: str,
-        at: datetime.datetime | None = None,
-    ) -> list[dict]:
+    def instant_query(self, query: str, at: datetime.datetime) -> list[dict]:
         """
-        Vykdo LogQL metrikos užklausą vienam laiko momentui (pvz. `sum(count_over_time(...))`).
-        Grąžina [{"labels": {...}, "value": float}, ...].
+        LogQL metrikos užklausa vienam laiko momentui: [{"labels": {...}, "value": float}, ...].
+        Skaičiuoja pats Loki, todėl negalioja 5000 eilučių riba, kurią turi `query_range`.
         """
-        if at is None:
-            at = utcnow()
         params = {"query": query, "time": int(at.timestamp() * 1e9)}
 
         try:
@@ -218,15 +186,11 @@ class LokiClient:
             resp.raise_for_status()
             data = resp.json().get("data", {})
         except (requests.RequestException, ValueError) as e:
-            logger.error(f"Loki metrikos query klaida: {e}")
-            return []
+            raise LokiError(f"Loki metrikos query klaida: {e}") from e
 
         result = data.get("result", [])
-        if data.get("resultType") == "scalar" and isinstance(result, list) and len(result) == 2:
-            return [{"labels": {}, "value": float(result[1])}]
         if not isinstance(result, list):
-            logger.error("Loki metrikos atsakymas turi neteisingą struktūrą")
-            return []
+            raise LokiError("Loki metrikos atsakymas turi neteisingą struktūrą")
 
         series = []
         for item in result:
@@ -235,13 +199,11 @@ class LokiClient:
                 series.append({"labels": item.get("metric", {}), "value": float(value[1])})
         return series
 
-    def count(self, query: str, at: datetime.datetime | None = None) -> float:
+    def count(self, query: str, at: datetime.datetime) -> float:
         """Metrikos užklausos reikšmių suma (pvz. `sum(count_over_time({...}[5m]))`)."""
         return sum(item["value"] for item in self.instant_query(query, at))
 
-    def by_label(
-        self, query: str, label: str, at: datetime.datetime | None = None
-    ) -> dict[str, float]:
+    def by_label(self, query: str, label: str, at: datetime.datetime) -> dict[str, float]:
         """Metrikos užklausa, sugrupuota pagal etiketę: {reikšmė: suma}."""
         out: dict[str, float] = {}
         for item in self.instant_query(query, at):
@@ -250,7 +212,6 @@ class LokiClient:
         return out
 
     def is_ready(self) -> bool:
-        """Tikrina ar Loki yra pasiruošęs."""
         try:
             resp = self.session.get(f"{self.base_url}/ready", timeout=5)
             return resp.status_code == 200

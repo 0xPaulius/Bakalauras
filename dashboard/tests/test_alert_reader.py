@@ -1,6 +1,6 @@
 """
 alert_reader: taisyklių įspėjimai be source_host gauna užpultą įrenginį iš pavyzdinių eilučių
-(eilutės — nepatikimos, statistiniams tipams niekada), lietuviški tekstai be „Rekomenduojama:"
+(eilutės — nepatikimos, statistiniams tipams niekada), lietuviški tekstai be „Rekomenduojama:“
 prefikso ir žargono, o kiekvienas backend tipas turi EN tekstus i18n.js (LT — tik iš backend).
 """
 from __future__ import annotations
@@ -50,8 +50,8 @@ def test_syslog_rule_alert_takes_the_host_token(alert_type, host):
 
 
 def test_statistical_alert_never_gets_a_host_from_samples():
-    # Statistinių alertų eilutės dažniausiai iš šio PC: šuolis būtų priskirtas jam ir parodytų jo vardą.
-    item = _make_alert_item(_raw("log_volume_spike", [_syslog_line("Bombiteris")], method="statistical"))
+    # Statistinių įspėjimų eilutės dažniausiai iš šio PC: šuolis būtų priskirtas jam ir parodytų jo vardą.
+    item = _make_alert_item(_raw("log_volume_spike", [_syslog_line("Darbo-pc")], method="statistical"))
     assert item.source_host == ""
 
 
@@ -91,7 +91,7 @@ def test_lithuanian_texts_have_no_prefix_and_plain_wording():
 
 
 def test_every_detector_rule_alert_type_has_lithuanian_texts():
-    # Detektoriaus katalogas — alertų tipų sąrašas; tipas be tekstų skydelyje gautų bendrą pavadinimą.
+    # Detektoriaus katalogas — įspėjimų tipų sąrašas; tipas be tekstų skydelyje gautų bendrą pavadinimą.
     tree = ast.parse(CATALOG_PY.read_text(encoding="utf-8"))
     catalog = next(ast.literal_eval(node.value) for node in tree.body
                    if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", "") == "CATALOG")
@@ -113,7 +113,7 @@ def test_english_covers_every_backend_type_and_lithuanian_comes_from_the_backend
 
 def test_firewall_spike_is_attributed_only_when_all_samples_agree():
     # Visos sistemos DROP suma: pavyzdžiuose gali būti ir pašalinių (pvz. šio PC) eilučių.
-    mixed = [_syslog_line("router-01", "DROP")] * 3 + [_syslog_line("Bombiteris", "DROP")]
+    mixed = [_syslog_line("router-01", "DROP")] * 3 + [_syslog_line("Darbo-pc", "DROP")]
     assert _make_alert_item(_raw("firewall_spike", mixed)).source_host == ""
     assert _make_alert_item(_raw("firewall_spike", [_syslog_line("router-01", "DROP")] * 4)).source_host == "router-01"
 

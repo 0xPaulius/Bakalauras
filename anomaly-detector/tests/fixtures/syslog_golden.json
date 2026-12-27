@@ -1,5 +1,4 @@
 {
-  "captured_with": "syslog-ng (TZ=UTC) -> promtail 3.4.2 -> loki 3.4.2, repo configs; filename label later dropped in Alloy (stage.label_drop)",
   "cases": [
     {
       "event": {

@@ -1,4 +1,4 @@
-"""Statinio frontend'o taisyklės: be inline handler'ių ir skriptų, importai rodo į esamus failus."""
+"""Statinės sąsajos patikros: HTML be įterptųjų scenarijų, modulių importai, vertimai ir tekstai."""
 from __future__ import annotations
 
 import ast
@@ -60,8 +60,8 @@ def test_static_labels_exist_in_both_languages():
 
 
 def test_script_texts_exist_in_both_languages():
-    # t("raktas") su pastoviu raktu: tekstas turi būti abiejuose žodynuose, kitaip t() parodytų
-    # kitos kalbos tekstą. Raktai su „_" gale — priešdėliai (t("nav_" + puslapis)).
+    # Jei rakto vienos kalbos žodyne nėra, t() parodo kitos kalbos tekstą arba patį raktą.
+    # Raktai su „_“ gale — priešdėliai (t("nav_" + puslapis)).
     lt, en = _dictionaries()
     for module in _own_modules():
         for key in set(T_CALL.findall(module.read_text(encoding="utf-8"))):
@@ -92,8 +92,7 @@ class _ElementTexts(HTMLParser):
 
 
 def test_login_page_is_translated():
-    # Prisijungimo puslapis — LT ir EN: kiekvienas matomas tekstas (ir <title>) turi data-i18n raktą,
-    # yra kalbos mygtukas, o login.js tekstus ima iš bendro žodyno (kalba — ta pati, kaip valdymo skyde).
+    # Kiekvienas matomas tekstas (ir <title>) turi data-i18n raktą, o login.js tekstus ima iš bendro žodyno.
     page = (STATIC / "login.html").read_text(encoding="utf-8")
     parser = _ElementTexts()
     parser.feed(page)
@@ -111,7 +110,7 @@ def test_login_page_is_translated():
 
 
 APP = STATIC.parent
-# Serverio tekstai, kuriuos UI rodo per serverText()/serviceLabel(): sveikatos juostos patarimas ir
+# Serverio tekstai, kuriuos UI rodo per serverText()/serviceLabel(): sistemos būklės užuomina ir
 # administravimo API klaidos. auth.py nėra (prisijungimo puslapis turi savus tekstus pagal būseną),
 # 401 detail nerodomas niekur (klientas grąžina į prisijungimą).
 HEALTH_SOURCE = APP / "services" / "health_checker.py"
@@ -124,7 +123,7 @@ def _call_name(call: ast.Call) -> str:
 
 
 def _server_ui_texts() -> tuple[set[str], set[str], set[str]]:
-    """(pastovūs tekstai, f-eilučių pradžios iki pirmo {}, sveikatos paslaugų vardai)."""
+    """(pastovūs tekstai, f-eilučių pradžios iki pirmo {}, tikrinamų paslaugų vardai)."""
     plain: set[str] = set()
     prefixes: set[str] = set()
     names: set[str] = set()
@@ -167,8 +166,7 @@ def _en_block(name: str) -> str:
 
 
 def test_server_texts_shown_in_ui_have_english():
-    # Serveris tekstus siunčia lietuviškai; EN rodinyje juos verčia i18n.js (server_texts, SERVER_PATTERNS,
-    # service_labels). Naujas serverio tekstas be vertimo EN rodinyje liktų lietuviškas.
+    # Serverio tekstai lietuviški: naujas tekstas be vertimo i18n.js liktų lietuviškas ir EN rodinyje.
     plain, prefixes, names = _server_ui_texts()
     assert len(plain) >= 10 and len(prefixes) >= 3 and len(names) >= 5, (plain, prefixes, names)
     texts, labels = _en_block("server_texts"), _en_block("service_labels")
@@ -179,24 +177,19 @@ def test_server_texts_shown_in_ui_have_english():
     assert not missing, missing
 
 
-def test_raw_logs_and_technical_labels_stay_english_in_lithuanian():
-    # Naudotojo sprendimas: „raw logs" (ne „žali logai") ir techninės informacijos laukų
-    # pavadinimai angliškai abiejose kalbose (detailLabel() skaito tik EN žodyną).
-    i18n = (STATIC / "js" / "i18n.js").read_text(encoding="utf-8")
+def test_lithuanian_labels_and_unmodified_log_entries():
+    lt, _ = _dictionaries()
     for path in (STATIC / "index.html", STATIC / "js" / "i18n.js"):
         assert not re.search(r"(?i)žal\w*\s+(log|įraš)", path.read_text(encoding="utf-8")), path.name
-    lithuanian = i18n[i18n.index("  lt: {"):i18n.index("  en: {")]
-    assert "detail_labels" not in lithuanian
-    assert "I18N.en.detail_labels" in i18n
+    assert '"Hostname"' not in lt
+    assert 'rawPre.textContent = lines.join(' in (STATIC / "js/alert-dialog.js").read_text()
 
 
-# Vaizdo ir teksto šablonai, kurių sąsajoje neturi būti (naudotojo sprendimas 2026-12-14): taškai
-# tarp žodžių, spalvotos kairės kraštinės, rodyklės mygtukuose, pulsuojantys ar švytintys elementai,
-# žodžiai „real", „quiet" (LT „realiai", „tikras") ir dviejų žodžių sakiniai. Komentarai netikrinami.
+# Vaizdo ir teksto šablonai, kurių sąsajoje neturi būti. Komentarai netikrinami.
 UI_SOURCES = [*HTML_FILES, STATIC / "css" / "theme.css", *_own_modules()]
 UI_TEXT_SOURCES = [I18N_JS, APP / "services" / "alert_reader.py"]
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-ZĄČĘĖĮŠŲŪŽ])")
-# Santrumpos su tašku sakinio nebaigia („pvz. Biuro MacBook", „e.g. Run").
+# Santrumpos su tašku sakinio nebaigia (pvz., „e.g. Run“).
 ABBREVIATION = re.compile(r"(?i)\b(pvz|pan|kt|val|min|vid|maks|paskut|e\.g|i\.e)\.")
 
 
@@ -233,6 +226,60 @@ def test_ui_copy_has_no_two_word_sentences():
         for literal in literals:
             sentences = [s.strip() for s in SENTENCE_END.split(ABBREVIATION.sub(r"\1", literal)) if s.strip()]
             if len(sentences) < 2:
-                continue   # vienas užrašas (pvz. „Įvykių nėra") — ne sakinių seka
+                continue   # vienas užrašas (pvz., „Įvykių nėra“) — ne sakinių seka
             short = [s for s in sentences if s[-1] in ".!?" and len(s.split()) <= 2]
             assert not short, f"{path.name}: {short} in {literal[:80]!r}"
+
+
+def _python_literals(path: Path) -> list[str]:
+    """Programos tekstų eilutės be dokumentacijos eilučių (naudotojui jos nerodomos)."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    owners = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+    docstrings = {id(node.body[0].value) for node in ast.walk(tree)
+                  if isinstance(node, owners) and node.body and isinstance(node.body[0], ast.Expr)
+                  and isinstance(node.body[0].value, ast.Constant)}
+    return [node.value for node in ast.walk(tree)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings]
+
+
+def test_lithuanian_texts_say_naudotojas():
+    # Baigiamajame darbe ir sąsajoje vartojamas terminas „naudotojas“, ne „vartotojas“.
+    for path in (*HTML_FILES, I18N_JS):
+        assert "artotoj" not in _without_comments(path), path.name
+    for path in (APP / "services" / "alert_reader.py", APP / "services" / "user_store.py",
+                 APP / "routers" / "auth.py", APP / "manage_users.py"):
+        assert not [text for text in _python_literals(path) if "artotoj" in text], path.name
+
+
+def test_lithuanian_technique_names_match_the_thesis():
+    # Tie patys pavadinimai kaip baigiamojo darbo TK2 lentelėje (devynios laboratorijoje tirtos technikos).
+    lt, _ = _dictionaries()
+    names = {
+        "T1136.001": "Vietinės paskyros sukūrimas",
+        "T1087.001": "Vietinių paskyrų tyrinėjimas",
+        "T1033": "Sistemos savininko ar naudotojo tyrinėjimas",
+        "T1110.001": "Slaptažodžių spėjimas",
+        "T1059.001": "PowerShell",
+        "T1070.001": "Windows įvykių žurnalų išvalymas",
+        "T1547.001": "Paleisties registro raktai ir aplankas",
+        "T1105": "Įrankių parsiuntimas",
+        "T1098": "Paskyros keitimas",
+    }
+    for technique, name in names.items():
+        assert f'"{technique}": "{name}",' in lt, technique
+
+
+def test_detector_detail_keys_have_translations():
+    detector = APP.parents[1] / "anomaly-detector"
+    fields = set()
+    for module in ("detector.py", "windows_rules.py", "linux_rules.py"):
+        tree = ast.parse((detector / module).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.keyword) and node.arg == "details":
+                for item in ast.walk(node.value):
+                    if isinstance(item, ast.Dict):
+                        fields.update(k.value for k in item.keys if isinstance(k, ast.Constant))
+    assert {"attempts", "users", "features", "error_rate", "acct"} <= fields
+    for dictionary in _dictionaries():
+        labels = dictionary.split("    detail_labels: {", 1)[1].split("    },", 1)[0]
+        assert not {key for key in fields if not _has_key(labels, key)}

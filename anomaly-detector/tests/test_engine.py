@@ -6,7 +6,7 @@ from __future__ import annotations
 import datetime
 import json
 
-from detector import SSH_BRUTE_THRESHOLD, Engine, LokiClient, Selectors
+from detector import SSH_BRUTE_THRESHOLD, Engine, LokiClient, LokiError, Selectors
 from tests.fake_loki import event_ids
 
 T0 = datetime.datetime(2022, 1, 24, 12, 0, tzinfo=datetime.timezone.utc)
@@ -15,9 +15,8 @@ T0 = datetime.datetime(2022, 1, 24, 12, 0, tzinfo=datetime.timezone.utc)
 class RecordingLokiClient(LokiClient):
     """Grąžina SSH nesėkmes `Failed password` užklausai ir įsimena užklausas."""
 
-    def __init__(self, failures: int = SSH_BRUTE_THRESHOLD):
+    def __init__(self):
         super().__init__("http://fake")
-        self.failures = failures
         self.calls: list[tuple[str, datetime.datetime, datetime.datetime]] = []
         self.metric_calls: list[tuple[str, datetime.datetime]] = []
 
@@ -27,7 +26,7 @@ class RecordingLokiClient(LokiClient):
             return [
                 {"timestamp": "0", "line": f"Failed password for root from 10.0.0.5 port {p}",
                  "labels": {"host": "web-1"}}
-                for p in range(self.failures)
+                for p in range(SSH_BRUTE_THRESHOLD)
             ]
         return []
 
@@ -98,11 +97,27 @@ def test_cooldown_keeps_distinct_events_of_same_type_and_host():
     assert repeat == []                         # tie patys įvykiai — nuslopinti
 
 
-def test_ml_disabled_by_default():
+def test_failing_check_does_not_stop_others():
+    """
+    Neatsakius Loki praleidžiami tik kiekių tikrinimai, o prieš juos einanti SSH taisyklė ir po jų
+    einantis ML sluoksnis įvykdomi.
+    """
+    class MetricsDown(RecordingLokiClient):
+        def instant_query(self, query, at=None):
+            raise LokiError("neatsako")
+
+    engine = Engine(MetricsDown(), enable_ml=True, ml_every_n_cycles=1, ml_state_dir=None)
+    engine.ml_detector = StubML()
+    raw, _ = engine.run_cycle(T0)
+
+    assert [a.alert_type for a in raw] == ["ssh_bruteforce"]
+    assert engine.ml_detector.calls == [T0]
+    assert not engine.stat_detector.baseline_history   # neatsakyta užklausa nėra nulis įrašų
+
+
+def test_ml_off_by_default_and_runs_every_nth_cycle():
     assert Engine(RecordingLokiClient()).ml_detector is None
 
-
-def test_ml_runs_every_nth_cycle():
     engine = Engine(RecordingLokiClient(), enable_ml=True, ml_every_n_cycles=2, ml_state_dir=None)
     stub = StubML()
     engine.ml_detector = stub
@@ -124,3 +139,35 @@ def test_default_selectors_unchanged():
     assert sel.syslog == '{job="syslog"}'
     assert sel.errors == '{job="errors"}'
     assert sel.stream("windows", 'channel="Security"') == '{job="windows", channel="Security"}'
+
+
+def test_record_only_writes_local_history(tmp_path, monkeypatch):
+    import os
+    import socket
+
+    import requests
+
+    import detector
+
+    path = tmp_path / "history.json"
+    monkeypatch.setattr(detector, "ANOMALY_DB_PATH", str(path))
+    monkeypatch.setenv("ALERT_WEBHOOK_URL", "https://example.test/alerts")
+    calls = []
+    monkeypatch.setattr(requests.Session, "request", lambda *args, **kwargs: calls.append(args))
+    # Bet kuri HTTP biblioteka jungtųsi per socket.connect, todėl stebimas ir jis.
+    monkeypatch.setattr(socket.socket, "connect", lambda self, address: calls.append(address))
+    alert = detector.Alert(T0.isoformat(), "high", "rule", "ssh_bruteforce", "Test")
+    detector.AlertHistory().record([alert])
+    assert json.loads(path.read_text()) == [alert.to_dict()]
+    path.write_text("[{")   # sugadinta istorija lieka kitu vardu, o nauji įspėjimai įrašomi
+    detector.AlertHistory().record([alert])
+    assert json.loads(path.read_text()) == [alert.to_dict()]
+    assert (tmp_path / "history.json.sugadintas").read_text() == "[{"
+    history = detector.AlertHistory()
+    with monkeypatch.context() as full_disk:
+        full_disk.setattr(detector.os, "fsync", lambda fd: os.write(-1, b""))   # OSError
+        history.record([alert])
+    assert len(json.loads(path.read_text())) == 1
+    history.record([])   # neįrašytas įspėjimas išsaugomas kitą ciklą
+    assert json.loads(path.read_text()) == [alert.to_dict()] * 2
+    assert not calls

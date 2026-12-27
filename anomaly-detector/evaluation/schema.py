@@ -2,7 +2,7 @@
 Bendros vertinimo duomenų struktūros: žurnalo įvykis, atakos intervalas ir rinkinys.
 
 Vienas `Event` atitinka vieną žurnalo eilutę. Adapteriai (AIT, OTRF, EVTX) verčia
-žaliuosius duomenis į `Event` sąrašą; `is_attack` ateina iš rinkinio žymių.
+neapdorotus duomenis į `Event` sąrašą; `is_attack` ateina iš rinkinio žymių.
 """
 from __future__ import annotations
 
@@ -19,17 +19,16 @@ class Event:
     pid: str = ""
     facility: str = "user"
     severity: str = "info"
-    job: str = "syslog"          # pagrindinis kolektoriaus srautas (all.log)
+    job: str = "syslog"          # kolektoriaus all-*.log srautas
     is_attack: bool = False
     attack_labels: list[str] = field(default_factory=list)
-    # Papildomos Loki srauto etiketės (pvz. Windows: channel). Jei netuščia,
-    # įkėlimas `message` siunčia kaip žalią eilutę (ne syslog šabloną).
+    # Papildomos Loki etiketės (Windows: channel). Jei jų yra, `message` įkeliama be syslog šablono.
     extra_labels: dict = field(default_factory=dict)
 
 
 @dataclass
 class AttackInterval:
-    """Vienos atakos fazės laiko intervalas (iš atakų tvarkaraščio arba žymių)."""
+    """Atakos fazės (AIT) arba vieno atakos failo (OTRF, EVTX) laiko intervalas."""
     name: str
     start: datetime.datetime
     end: datetime.datetime
@@ -43,6 +42,3 @@ class Dataset:
     attacks: list[AttackInterval]
     start: datetime.datetime
     end: datetime.datetime
-
-    def sorted_events(self) -> list[Event]:
-        return sorted(self.events, key=lambda e: e.ts)

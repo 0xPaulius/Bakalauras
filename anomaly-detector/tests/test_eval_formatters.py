@@ -1,9 +1,9 @@
 """
 Vertinimo formatavimo atitiktis gyvam konvejeriui.
 
-syslog_golden.json užfiksuotas paleidus repo konfigūracijas (syslog-ng -> promtail ->
-loki) ir išsiuntus žinomus įvykius; vertinimo įkėlimas turi atkurti tas pačias
-eilutes ir etiketes kiekvienam job srautui.
+syslog_golden.json — žinomi įvykiai ir Loki įrašai, kuriuos iš jų sukuria projekto žurnalų
+rinkimo konfigūracija; vertinimo įkėlimas turi atkurti tas pačias eilutes ir etiketes
+kiekvienam job srautui.
 """
 from __future__ import annotations
 

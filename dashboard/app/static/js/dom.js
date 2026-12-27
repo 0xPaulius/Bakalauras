@@ -7,9 +7,24 @@ export function setText(id, val) {
   if (e) e.textContent = val;
 }
 
-export function setPlaceholder(id, val) {
-  const e = el(id);
-  if (e) e.placeholder = val;
+// Piktograma: jos vardas („close“, „delete“) yra šrifto ženklas, todėl ekrano skaitytuvas jo neskaito.
+export function iconSpan(name, className = "") {
+  const span = document.createElement("span");
+  span.className = `material-symbols-outlined ${className}`.trim();
+  span.setAttribute("aria-hidden", "true");
+  span.textContent = name;
+  return span;
+}
+
+// Viena eilutė per visus stulpelius, kai lentelėje nėra įrašų.
+export function emptyRow(tbody, cols, text) {
+  const tr = document.createElement("tr");
+  const td = document.createElement("td");
+  td.colSpan = cols;
+  td.className = "empty";
+  td.textContent = text;
+  tr.appendChild(td);
+  tbody.appendChild(tr);
 }
 
 // Dialogas: parodomas, fokusas — į pirmą matomą laukelį, o jei jo nėra — į pirmą mygtuką.
@@ -24,4 +39,12 @@ export function openDialog(id) {
 
 export function closeDialog(id) {
   el(id)?.classList.add("hidden");
+}
+
+// Dialogą uždaro jo [data-close] mygtukai ir paspaudimas šalia lango (Esc — shell.js).
+export function initDialog(id) {
+  const dialog = el(id);
+  dialog?.addEventListener("click", e => { if (e.target === dialog) closeDialog(id); });
+  document.querySelectorAll(`[data-close="${id}"]`).forEach(btn =>
+    btn.addEventListener("click", () => closeDialog(id)));
 }

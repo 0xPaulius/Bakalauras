@@ -1,11 +1,4 @@
-####################################################################
-# Loki konfigūracija
-# Lengva žurnalų saugykla mažai organizacijai
-#
-# Single-node režimas, filesystem storage
-# Optimizuota mažam resursų naudojimui (~512MB RAM)
-# Logų retencija: 30 dienų
-####################################################################
+# Nuolat veikiančios sistemos Loki: vienas procesas, duomenys laikomi failų sistemoje
 
 auth_enabled: false
 
@@ -13,9 +6,8 @@ server:
   http_listen_port: 3100
   grpc_listen_port: 9096
   log_level: warn
-  # Vieno proceso Loki query-frontend ir querier kalbasi per šį gRPC serverį; numatytoji
-  # 4 MiB riba per maža 5000 Sysmon eilučių atsakymui (~4,4 MB lab paleidime), užklausa
-  # tada baigiasi 504 ir detektorius tyliai negauna eilučių.
+  # Per šį gRPC serverį Loki dalys perduoda viena kitai užklausų rezultatus. Numatytosios 4 MiB ribos
+  # 5000 Sysmon eilučių (apie 4,4 MB) nepakanka: užklausa baigtųsi klaida 504, detektorius eilučių negautų.
   grpc_server_max_recv_msg_size: 67108864
   grpc_server_max_send_msg_size: 67108864
 
@@ -48,7 +40,6 @@ storage_config:
     active_index_directory: /loki/tsdb-index
     cache_location: /loki/tsdb-cache
 
-# Logų retencija - 30 dienų (pakankamai mažai organizacijai)
 limits_config:
   retention_period: 720h          # 30 dienų
   reject_old_samples: true
@@ -58,6 +49,7 @@ limits_config:
   ingestion_burst_size_mb: 20
   max_streams_per_user: 10000
   max_entries_limit_per_query: 5000
+  max_query_series: 10000         # numatytoji 500 riba per maža: keli šimtai išgalvotų siuntėjų vardų sutrikdytų įrenginių žemėlapį
 
 compactor:
   working_directory: /loki/compactor
@@ -67,7 +59,6 @@ compactor:
   retention_delete_worker_count: 150
   delete_request_store: filesystem
 
-# Query optimizacija
 query_range:
   align_queries_with_step: true
   cache_results: true

@@ -33,9 +33,6 @@ def _scenario(tmp_path):
         + json.dumps({"line": 3, "labels": ["escalated_command", "escalate"], "rules": {}}) + "\n")
     (labels / "apache2" / "site-access.log").write_text(
         json.dumps({"line": 2, "labels": ["attacker_http", "foothold"], "rules": {}}) + "\n")
-    attacker = tmp_path / "gather" / "attacker_0" / "logs"
-    attacker.mkdir(parents=True)
-    (attacker / "attacks.log").write_text("2022-01-24 03:58:20.020490+00:00 upload_rce_shell\n")
     return tmp_path
 
 
@@ -73,7 +70,8 @@ def test_intervals_cluster_by_phase(tmp_path):
     assert names == ["attacker_http", "attacker_change_user", "escalated_command"]
 
 
-def test_attack_schedule(tmp_path):
-    steps = ait.attack_schedule(_scenario(tmp_path))
-    assert steps[0][1] == "upload_rce_shell"
-    assert steps[0][0].tzinfo is not None
+def test_events_outside_the_dataset_window_are_dropped(tmp_path):
+    root = _scenario(tmp_path)
+    (root / "dataset.yaml").write_text(
+        "name: processed_mini_scenario\nstart: '2022-01-24T04:00:00'\nend: '2022-01-24T04:37:58'\n")
+    assert [e.program for e in ait.load(root).events] == ["CRON", "su"]

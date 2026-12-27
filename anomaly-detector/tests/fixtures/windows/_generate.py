@@ -1,14 +1,9 @@
 """
-Generuoja windows_golden.json — Alloy `loki.source.windowsevent` (v1.20.1) formato
-pavyzdžius kiekvienam taisyklių event ID.
+Generuoja windows_golden.json — Alloy `loki.source.windowsevent` formato Windows įvykių pavyzdžius.
 
-Formatas tikslus pagal Alloy format.go: event_data/user_data = `<EventData>`/`<UserData>`
-InnerXML eilutė (`<Data Name="...">reikšmė</Data>` seka), plius event_id, channel,
-message, levelText. Laukų pavadinimai (Data Name) — pagal Microsoft ir Sysmon schemas.
-
-PASTABA: tai schemos pagrindu sukonstruoti pavyzdžiai (laboratorijos Windows VM čia
-neprieinamas). Turint VM, perrašykite tikrais įrašais: exportuokite kelis event'us su
-`loki.source.windowsevent` ir pakeiskite `line` reikšmes — laukų pavadinimai nesikeis.
+Pavyzdžiai sudaryti pagal Microsoft ir Sysmon įvykių schemas (laukų pavadinimai — Data Name), ne
+įrašyti. Atributo kabutės juose dvigubos, kaip EVTX; Alloy rašo viengubas, šią formą tikrina
+test_windows_rules.py.
 """
 from __future__ import annotations
 
@@ -40,7 +35,6 @@ def line(channel: str, event_id: int, message: str, data: str = "",
 
 
 CASES = [
-    # --- Security kanalas ---
     {"name": "4625_failed_logon", "channel": "Security",
      "line": line("Security", 4625, "An account failed to log on.",
                   event_data([("SubjectUserSid", "S-1-5-18"), ("TargetUserName", "administrator"),
@@ -80,8 +74,6 @@ CASES = [
      "line": line("Security", 4624, "An account was successfully logged on.",
                   event_data([("TargetUserName", "jdoe"), ("TargetDomainName", "WIN11-LAB"),
                               ("LogonType", "2"), ("IpAddress", "127.0.0.1")]))},
-
-    # --- PowerShell/Operational kanalas ---
     {"name": "4104_scriptblock_suspicious", "channel": "Microsoft-Windows-PowerShell/Operational",
      "line": line("Microsoft-Windows-PowerShell/Operational", 4104,
                   "Creating Scriptblock text (1 of 1):",
@@ -95,8 +87,6 @@ CASES = [
                   event_data([("MessageNumber", "1"), ("MessageTotal", "1"),
                               ("ScriptBlockText", "Get-ChildItem C:\\Users | Sort-Object Name"),
                               ("ScriptBlockId", "a1b2c3d4-0000-0000-0000-000000000002"), ("Path", "")]))},
-
-    # --- Sysmon/Operational kanalas ---
     {"name": "sysmon1_process_create", "channel": "Microsoft-Windows-Sysmon/Operational",
      "line": line("Microsoft-Windows-Sysmon/Operational", 1, "Process Create:",
                   event_data([("RuleName", "-"), ("UtcTime", "2022-01-24 04:37:40.123"),
@@ -129,9 +119,5 @@ CASES = [
 
 if __name__ == "__main__":
     out = Path(__file__).with_name("windows_golden.json")
-    out.write_text(json.dumps({
-        "captured_with": ("schema-derived (Microsoft/Sysmon EventData Data names), "
-                          "Alloy loki.source.windowsevent format v1.20.1 — re-capture from lab VM when available"),
-        "cases": CASES,
-    }, ensure_ascii=False, indent=2))
+    out.write_text(json.dumps({"cases": CASES}, ensure_ascii=False, indent=2))
     print(out, len(CASES), "cases")

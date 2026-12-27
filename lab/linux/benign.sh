@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Gerybinė Linux veikla be atakų — klaidingai teigiamų (FPR) matavimui.
 # Generuoja normalius sshd/sudo/cron/paslaugų įvykius, kurie per rsyslog patenka
-# į kolektorių. Paleisti taikinyje LYGIAGREČIAI su ataka-laisvu langu (24–48 val.).
+# į kolektorių. Paleidžiama taikinyje 24–48 val. trukmės stebėjimui be atakų.
 #
 #   DURATION=3600 ./benign.sh            # 1 val. normalios veiklos
 #

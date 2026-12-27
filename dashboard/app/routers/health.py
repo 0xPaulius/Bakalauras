@@ -1,5 +1,5 @@
 """
-Paslaugų sveikatos API maršrutas.
+Paslaugų būklės API maršrutas.
 """
 from __future__ import annotations
 

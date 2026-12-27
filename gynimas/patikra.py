@@ -35,7 +35,7 @@ def check() -> None:
             if not missing:
                 break
             if time.monotonic() >= deadline:
-                raise SystemExit("Nepavyko patikrinti šių elementų – " + ", ".join(missing))
+                raise SystemExit("Nepavyko patikrinti šių elementų: " + ", ".join(missing))
             time.sleep(3)
 
         devices = api.get("devices").raise_for_status().json()["total"]

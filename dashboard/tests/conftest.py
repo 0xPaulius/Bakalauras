@@ -11,3 +11,4 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 # scrypt su numatytu N=2**15 testuose lėtas — sumažinam (saugumui įtakos neturi teste).
 os.environ.setdefault("SCRYPT_N", "1024")
+os.environ.setdefault("DASHBOARD_ADMIN_PASSWORD", "admin-pw")

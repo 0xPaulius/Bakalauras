@@ -3,11 +3,12 @@ Windows ATT&CK rinkinių adapteriai: EVTX-ATTACK-SAMPLES (.evtx) ir OTRF Securit
 Datasets (JSON-lines). Abu paverčiami į tą pačią Alloy `loki.source.windowsevent`
 JSON eilutę, kurią skaito windows_rules.parse_event ir vertinimo įkėlimas.
 
-Šie rinkiniai yra „vien atakos" (be gerybinio fono), todėl naudojami technikų
-aptikimui (per-technique recall), o ne klaidingai teigiamų (FPR) matavimui.
+Šiuose rinkiniuose yra vien atakos (be įprastos veiklos įrašų), todėl pagal juos vertinamas technikų
+aptikimas (per-technique recall), o ne klaidingų įspėjimų dažnis (FPR).
 Technika imama iš failo/katalogo pavadinimo (pvz. T1059.001) arba `technique` argumento;
 OTRF korpuso kataloge — iš manifest.csv (technikos iš OTRF metaduomenų).
-Įvykių laikas — originalus (EVTX TimeCreated, OTRF @timestamp).
+Įvykių laikas — originalus (EVTX TimeCreated, OTRF @timestamp), tik OTRF korpuso failai
+perkeliami į bendrą laiko ašį (`load_otrf_corpus`).
 """
 from __future__ import annotations
 
@@ -123,10 +124,8 @@ def _timed(lines: list[str]) -> list[tuple[datetime.datetime, str]]:
 
 def _event(ts: datetime.datetime, line: str, techniques: list[str]) -> Event:
     obj = json.loads(line)
-    return Event(ts=ts, host=obj.get("computer", "unknown"), message=line,
-                 program=f"win-event-{obj['event_id']}", facility="daemon",
-                 job="windows", is_attack=True, attack_labels=list(techniques),
-                 extra_labels={"channel": obj.get("channel", "Unknown")})
+    return Event(ts=ts, host=obj["computer"], message=line, job="windows", is_attack=True,
+                 attack_labels=list(techniques), extra_labels={"channel": obj["channel"]})
 
 
 def _dataset(name: str, lines: list[str], tech: str | None) -> Dataset:
@@ -141,7 +140,7 @@ def _dataset(name: str, lines: list[str], tech: str | None) -> Dataset:
 
 
 def load_evtx(path: str | Path, technique: str | None = None) -> Dataset:
-    """EVTX-ATTACK-SAMPLES: vienas .evtx failas (technika iš kelio arba argumento)."""
+    """EVTX-ATTACK-SAMPLES: vienas .evtx failas."""
     from Evtx.Evtx import Evtx  # python-evtx
 
     path = Path(path)
@@ -198,7 +197,7 @@ def _otrf_event_lines(raw_lines: list[str]) -> list[str]:
 
 
 def load_otrf(path: str | Path, technique: str | None = None) -> Dataset:
-    """OTRF Security Datasets: vienas failas (technika iš kelio arba argumento)."""
+    """OTRF Security Datasets: vienas failas."""
     path = Path(path)
     return _dataset(path.stem, _otrf_event_lines(_read_otrf_file(path)),
                     technique or _technique_from_path(path))

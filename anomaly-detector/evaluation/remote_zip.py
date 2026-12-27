@@ -97,11 +97,9 @@ class RemoteZip:
         self.file = HttpRangeFile(url, session=session)
         self.zip = zipfile.ZipFile(self.file)
 
-    def members(self, patterns: list[str] | None = None) -> list[zipfile.ZipInfo]:
-        infos = [i for i in self.zip.infolist() if not i.is_dir()]
-        if not patterns:
-            return infos
-        return [i for i in infos if any(fnmatch.fnmatch(i.filename, p) for p in patterns)]
+    def members(self, patterns: list[str]) -> list[zipfile.ZipInfo]:
+        return [i for i in self.zip.infolist()
+                if not i.is_dir() and any(fnmatch.fnmatch(i.filename, p) for p in patterns)]
 
     def extract(self, info: zipfile.ZipInfo, dest_root: Path, chunk: int = 8 * 1024 * 1024) -> Path:
         """Streams one member to `dest_root/<member path>`, verifying CRC32."""
@@ -113,6 +111,8 @@ class RemoteZip:
         data_end = data_start + info.compress_size
 
         dest = dest_root / info.filename
+        if not dest.resolve().is_relative_to(dest_root.resolve()):
+            raise OSError(f"Archyvo failas būtų įrašytas už katalogo {dest_root} ribų: {info.filename}")
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_suffix(dest.suffix + ".part")
         if info.compress_type == zipfile.ZIP_DEFLATED:

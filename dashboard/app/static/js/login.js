@@ -1,5 +1,4 @@
-// Prisijungimo puslapio logika (be inline skriptų). Kalba — ta pati, kurią išsaugo valdymo skydas
-// (localStorage „lang"); tekstai — iš bendro žodyno i18n.js per data-i18n.
+// Prisijungimo puslapis. Kalba — ta pati, kurią išsaugo valdymo skydelis (localStorage „lang“).
 
 import { state } from "./state.js";
 import { applyLabels, t } from "./i18n.js";
@@ -52,7 +51,6 @@ function init() {
     passEl.classList.remove("border-crit");
   }
 
-  // Lauko klaidos tekstas yra login.html (data-i18n) — čia tik parodoma.
   function showFieldError(fieldEl, errEl) {
     fieldEl.classList.add("border-crit");
     errEl.classList.remove("hidden");
@@ -66,7 +64,7 @@ function init() {
     return ok;
   }
 
-  // Tekstas pagal atsakymo būseną: serverio „detail" yra tik lietuviškas.
+  // Tekstas pagal atsakymo būseną: serverio „detail“ yra tik lietuviškas.
   function showResponseError(res) {
     if (res.status === 401) {
       showBannerError("login_err_invalid");
@@ -130,6 +128,5 @@ function init() {
   applyLanguage();
 }
 
-// Jau prisijungus — iškart į valdymo skydą.
 if (sessionStorage.getItem("auth_token")) window.location.replace("/");
 else init();

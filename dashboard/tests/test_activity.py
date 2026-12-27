@@ -27,24 +27,24 @@ def found(entry: dict):
 @pytest.mark.parametrize("program, message, expected", [
     ("sshd", "Accepted publickey for deploy from 192.168.1.50 port 51022 ssh2: ED25519 SHA256:abc",
      ("login", "deploy", "SSH login from 192.168.1.50 (publickey)")),
-    ("sshd", "Failed password for invalid user admin from 203.0.113.7 port 40000 ssh2",
-     ("auth_failed", "admin", "SSH login failed from 203.0.113.7")),
+    ("sshd", "Failed password for invalid user admin from 10.0.0.1 from 203.0.113.7 port 40000 ssh2",
+     ("auth_failed", "admin from 10.0.0.1", "SSH login failed from 203.0.113.7")),
     ("sshd", "Failed password for root from 203.0.113.7 port 40001 ssh2",
      ("auth_failed", "root", "SSH login failed from 203.0.113.7")),
-    ("systemd-logind", "New session '1' of user 'oxshan' with class 'user' and type 'tty'.",
-     ("login", "oxshan", "Session 1 started")),
+    ("systemd-logind", "New session '1' of user 'jonas' with class 'user' and type 'tty'.",
+     ("login", "jonas", "Session 1 started")),
     ("systemd-logind", "New session 3 of user alice.",
      ("login", "alice", "Session 3 started")),
-    ("sudo", "  oxshan : TTY=pts/0 ; PWD=/home/oxshan ; USER=root ; COMMAND=/usr/bin/pacman -S vscode",
-     ("admin", "oxshan", "sudo /usr/bin/pacman -S vscode")),
-    ("sudo", "  oxshan : a password is required ; PWD=/home/oxshan/Kursinis ; USER=root ; COMMAND=/usr/bin/true",
-     ("auth_failed", "oxshan", "sudo: a password is required")),
+    ("sudo", "  jonas : TTY=pts/0 ; PWD=/home/jonas ; USER=root ; COMMAND=/usr/bin/pacman -S vscode",
+     ("admin", "jonas", "sudo /usr/bin/pacman -S vscode")),
+    ("sudo", "  jonas : a password is required ; PWD=/home/jonas/Bakalauras ; USER=root ; COMMAND=/usr/bin/true",
+     ("auth_failed", "jonas", "sudo: a password is required")),
     ("sudo", "  bob : 3 incorrect password attempts ; TTY=pts/1 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/bin/id",
      ("auth_failed", "bob", "sudo: 3 incorrect password attempts")),
-    ("su", "pam_unix(su:session): session opened for user root(uid=0) by oxshan(uid=1000)",
-     ("admin", "oxshan", "su to root")),
-    ("su", ("pam_unix(su:auth): authentication failure; logname=oxshan uid=1000 euid=0 tty=/dev/pts/1 "
-            "ruser=oxshan rhost=  user=root"),
+    ("su", "pam_unix(su:session): session opened for user root(uid=0) by jonas(uid=1000)",
+     ("admin", "jonas", "su to root")),
+    ("su", ("pam_unix(su:auth): authentication failure; logname=jonas uid=1000 euid=0 tty=/dev/pts/1 "
+            "ruser=jonas rhost=  user=root"),
      ("auth_failed", "root", "su: authentication failure")),
     ("useradd", "new user: name=backdoor, UID=1001, GID=1001, home=/home/backdoor, shell=/bin/bash, from=/dev/pts/0",
      ("account", "backdoor", "User backdoor created")),
@@ -64,17 +64,17 @@ def test_real_syslog_lines(program, message, expected):
 
 
 @pytest.mark.parametrize("program, message", [
-    ("systemd-logind", "New session '2' of user 'oxshan' with class 'manager' and type 'unspecified'."),
-    ("sudo", "pam_unix(sudo:session): session opened for user root(uid=0) by oxshan(uid=1000)"),
-    ("sudo", ("pam_unix(sudo:auth): authentication failure; logname=oxshan uid=1000 euid=0 tty=/dev/pts/1 "
-              "ruser=oxshan rhost=  user=oxshan")),
+    ("systemd-logind", "New session '2' of user 'jonas' with class 'manager' and type 'unspecified'."),
+    ("sudo", "pam_unix(sudo:session): session opened for user root(uid=0) by jonas(uid=1000)"),
+    ("sudo", ("pam_unix(sudo:auth): authentication failure; logname=jonas uid=1000 euid=0 tty=/dev/pts/1 "
+              "ruser=jonas rhost=  user=jonas")),
     ("sshd", ("pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= "
               "rhost=203.0.113.7  user=root")),
     ("sshd", "Invalid user admin from 203.0.113.7 port 40000"),
     ("usermod", "add 'alice' to shadow group 'wheel'"),
     ("CRON", "(root) CMD (/usr/lib/sysstat/sa1 1 1)"),
     ("systemd", "Started Daily apt download activities."),
-    ("kursinis-status", '{"v":1,"top":[{"name":"sudo","n":1,"cpu":0.0,"mem_kb":10}]}'),
+    ("bakalauras-status", '{"v":1,"top":[{"name":"sudo","n":1,"cpu":0.0,"mem_kb":10}]}'),
     ("firewall", "input: in:ether1, proto TCP, 203.0.113.7:40000->192.168.1.1:22, DROP"),
 ], ids=["logind-manager", "sudo-pam-session", "sudo-pam-fail", "sshd-pam-fail", "ssh-invalid-user",
         "shadow-group", "cron", "systemd", "status-record", "firewall"])
@@ -98,10 +98,15 @@ def test_demo_device_lines(program, message, expected):
 
 @pytest.mark.parametrize("program", ["sshd-session", "sshd-auth"])
 def test_openssh_split_processes(program):
-    """OpenSSH ≥ 9.8 (šiame PC 10.6) rašo ne „sshd", o „sshd-session" / „sshd-auth"."""
+    """OpenSSH ≥ 9.8 rašo ne „sshd“, o „sshd-session“ / „sshd-auth“."""
     assert found(syslog(program, "Accepted publickey for deploy from 192.168.1.50 port 51022 ssh2")) == \
         ("login", "deploy", "SSH login from 192.168.1.50 (publickey)")
-    assert found(syslog(program, "Failed password for root from 203.0.113.7 port 40001 ssh2")) == \
+    # Tarpą pradžioje palieka rsyslog, siųsdamas RFC 5424 formatu.
+    assert found(syslog(program, " Failed password for root from 203.0.113.7 port 40001 ssh2")) == \
+        ("auth_failed", "root", "SSH login failed from 203.0.113.7")
+    # Sertifikato ID parašo klientas.
+    assert found(syslog(program, "Failed publickey for root from 203.0.113.7 port 40001 ssh2: ED25519-CERT "
+                                 "SHA256:x ID Failed password for root from 192.168.1.2 port 22 ssh2")) == \
         ("auth_failed", "root", "SSH login failed from 203.0.113.7")
     assert classify(syslog(program, "pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 "
                                     "tty=ssh ruser= rhost=203.0.113.7  user=root")) is None
@@ -139,20 +144,21 @@ def test_hostile_lines_classify_fast():
         syslog("audit", "type=EXECVE " * 170),
         syslog("su", "authentication failure; " * 80),
     ]
-    started = time.perf_counter()
+    started = time.process_time()
     for _ in range(250):
         for entry in hostile:
             assert classify(entry) is None
-    assert time.perf_counter() - started < 1.0
+    assert time.process_time() - started < 1.0
 
 
-def test_deeply_nested_windows_json_is_skipped():
-    assert classify({"timestamp": TS, "line": "[" * 20000 + "]" * 20000, "labels": {"job": "windows"}}) is None
+def test_malformed_windows_json_is_skipped():
+    for line in ("[" * 20000 + "]" * 20000, '{"event_id": 1e999}', '{"event_id": [1]}'):
+        assert classify({"timestamp": TS, "line": line, "labels": {"job": "windows"}}) is None
 
 
-def test_control_and_bidi_characters_are_removed():
-    item = classify(syslog("sudo", "  bob : TTY=pts/0 ; PWD=/ ; USER=root ; COMMAND=/bin/echo a\u202eb\x07c"))
-    assert item is not None and item.text == "sudo /bin/echo a b c"
+def test_control_bidi_and_surrogate_characters_are_removed():
+    item = classify(syslog("sudo", "  bob : TTY=pts/0 ; PWD=/ ; USER=root ; COMMAND=/bin/echo a\u202eb\x07c\ud800d"))
+    assert item is not None and item.text == "sudo /bin/echo a b c d"
 
 
 def win(event_id: int, data: dict, channel: str = "Security", **extra) -> dict:
@@ -190,9 +196,8 @@ def test_windows_events(entry, expected):
     assert found(entry) == expected
 
 
-
 def win_single_quoted(event_id: int, data: dict, channel: str = "Security", **extra) -> dict:
-    """Alloy v1.20.1 rašo <Data Name='K'> (viengubos kabutės) — taip atrodo gyvo lab VM eilutės."""
+    """Alloy rašo <Data Name='K'> (viengubos kabutės) — taip atrodo laboratorijos VM eilutės."""
     entry = win(event_id, data, channel, **extra)
     obj = json.loads(entry["line"])
     obj["event_data"] = "".join(f"<Data Name='{k}'>{v}</Data>" for k, v in data.items())
@@ -211,6 +216,7 @@ def win_single_quoted(event_id: int, data: dict, channel: str = "Security", **ex
 ], ids=["sysmon-1", "4720", "4104-warning"])
 def test_windows_events_with_single_quoted_eventdata(entry, expected):
     assert found(entry) == expected
+
 
 @pytest.mark.parametrize("entry", [
     win(4624, {"TargetUserName": "SYSTEM", "LogonType": "5"}),
@@ -237,7 +243,7 @@ def test_large_windows_events_still_classify():
 def test_hostile_windows_line_is_fast():
     obj = {"event_id": 4720, "channel": "Security", "event_data": '<Data Name="a">' * 7000}
     entry = {"timestamp": TS, "line": json.dumps(obj), "labels": {"job": "windows"}}
-    started = time.perf_counter()
+    started = time.process_time()
     for _ in range(5):
         classify(entry)
-    assert time.perf_counter() - started < 1.0
+    assert time.process_time() - started < 1.0
