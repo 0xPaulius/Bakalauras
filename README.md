@@ -2,140 +2,83 @@
 
 Pauliaus Turausko bakalauro baigiamojo darbo programa. Vilniaus universiteto Kauno fakultetas, 2026 m.
 
-Sistema surenka serverių, darbo kompiuterių ir tinklo įrenginių žurnalus į vieną kolektorių, ieško juose atakų požymių ir rodo įspėjimus valdymo skydelyje. Prie įspėjimo pateikiamos jį sukėlusios žurnalo eilutės, susijusios MITRE ATT&CK technikos ir rekomendacija, ką daryti.
+Sistema renka kompiuterių, serverių ir tinklo įrenginių žurnalus, ieško juose atakų požymių ir rodo įspėjimus valdymo skydelyje. Demonstracija veikia viename Windows, macOS arba Linux kompiuteryje. Ji imituoja keturis įrenginius ir vieną ataką, o prie kitų kompiuterių nesijungia. Detektoriaus ir skydelio kodas joje toks pat kaip visoje sistemoje.
 
-## Nuo ko pradėti
+## Paleidimas
 
-Pirmiausia išskleiskite visą archyvą. Windows kompiuteryje dešiniuoju pelės klavišu spustelėkite archyvą, pasirinkite „Extract All...“ (liet. „Išskleisti visus...“) ir nurodykite trumpą kelią, pvz., `C:\bakalauras`. Kol archyvas neišskleistas, nuorodos į kitus vadovus neveikia.
+1. **Išskleiskite visą archyvą.**
+   - Windows: dešiniuoju pelės klavišu spustelėkite archyvą, pasirinkite „Extract All...“ (liet. „Išskleisti visus...“) ir nurodykite katalogą `C:\bakalauras`.
+   - macOS ir Linux: išskleistą katalogą perkelkite į savo namų katalogą.
 
-| Tikslas | Kur aprašyta | Trukmė ir sąlygos |
-| --- | --- | --- |
-| Įdiegti „Docker“, jei kompiuteryje jos dar nėra | [Demonstracijos vadovas](gynimas/README.md#ko-reikia) | 10–20 min. |
-| Paleisti sistemą savo kompiuteryje | [Demonstracija](#demonstracija) | 10–30 min. |
-| Peržiūrėti sistemos puslapius ir išbandyti atakų aptikimą | [Demonstracijos vadovas](gynimas/README.md#peržiūra) | 20–30 min. |
-| Paleisti automatinius testus | [Testai](#testai) | 1–5 min. |
-| Peržiūrėti programos kodą | [Kodo išdėstymas](#kodo-išdėstymas) | – |
-| Pakartoti vertinimą su viešais duomenų rinkiniais | [Vertinimas](docs/vertinimas.md) | nuo 10 min. |
-| Įdiegti sistemą tinkle ir prijungti kompiuterius | [Diegimas ir priežiūra](docs/diegimas.md) | reikia Linux kompiuterio |
-| Pakartoti laboratorijos bandymus | [Laboratorijos aprašas](lab/README.md) | kelios dienos, reikia trijų virtualiųjų mašinų |
+   Tada šį vadovą (failą `README.html` su naršyklės piktograma) atverkite iš išskleisto katalogo, nes kitaip neveiks nuorodos.
 
-Programai įvertinti pakanka pirmųjų penkių eilučių. Kitos skirtos tiems, kas nori sistemą įdiegti arba pakartoti tyrimą.
+2. **[Įdiekite „Docker“](gynimas/README.md#docker-diegimas), jei jos dar neturite.** Ši programa paleidžia demonstracijos dalis atskiruose konteineriuose.
 
-Visi vadovai pateikti ir HTML formatu (pvz., `README.html`), todėl juos patogu skaityti naršyklėje. Windows tokio failo pavadinimą rodo be galūnės, su naršyklės piktograma.
+3. **Paleiskite „Docker Desktop“ ir palaukite, kol jos lango apačioje pasirodys užrašas „Engine running“.** Iki tol `docker` komandos neveikia. Linux kompiuteryje vietoj to įvykdykite `sudo systemctl start docker` ir prieš kiekvieną `docker` komandą rašykite `sudo`.
 
-## Demonstracija
+4. **Atverkite terminalą kataloge `gynimas`.** Šį katalogą rasite išskleistame kataloge `programos_kodas_Paulius_Turauskas`.
+   - Windows: atverkite katalogą `gynimas`, dešiniuoju pelės klavišu spustelėkite tuščią vietą ir pasirinkite „Open in Terminal“ (liet. „Atidaryti naudojant terminalą“). Jei tokio punkto nėra, lango adreso juostoje įrašykite `powershell` ir paspauskite „Enter“.
+   - macOS: „Finder“ lange atverkite katalogą `gynimas`. Kelio juostoje lango apačioje (ji įjungiama meniu „View“, „Show Path Bar“) dešiniuoju pelės klavišu spustelėkite „gynimas“ ir pasirinkite „Open in Terminal“.
 
-Demonstracija veikia viename Windows, macOS arba Linux kompiuteryje. Ji imituoja keturis įrenginius, sugeneruoja atakos žurnalus ir parodo, kaip sistema tą ataką aptinka. Prie kitų kompiuterių demonstracija nesijungia.
+   Terminalo eilutėje turite matyti katalogo pavadinimą `gynimas`.
 
-Reikia „Docker Desktop“ (Windows, macOS) arba „Docker Engine“ su „Docker Compose“ (Linux), interneto ryšio ir apie 6 GB vietos diske. Jei „Docker Desktop“ dar neįdiegta, macOS kompiuteryje iš viso reikia apie 10 GB, o Windows – apie 14 GB. Jei „Docker“ kompiuteryje dar nėra, pradėkite nuo [diegimo žingsnių](gynimas/README.md#docker-diegimas).
-
-1. Išskleiskite visą archyvą ir jo kataloge `gynimas` atverkite terminalą („PowerShell“ arba „Terminal“). Visos toliau pateiktos komandos vykdomos šiame kataloge.
-
-2. Paleiskite sistemą šia komanda. Pirmą kartą atsiunčiama apie 1,1 GB, todėl paleidimas gali užtrukti nuo kelių minučių iki pusvalandžio. Pabaigoje prie visų šešių konteinerių turi būti parašyta „Healthy“.
+5. **Įklijuokite į terminalą šią paleidimo komandą ir paspauskite „Enter“.**
 
    ```sh
    docker compose up -d --build --wait
    ```
 
-3. Naršyklėje atverkite valdymo skydelį http://127.0.0.1:18080 ir prisijunkite. Naudotojo vardas `admin`, slaptažodis `Bakalauras-demo`. Tais pačiais duomenimis prisijungsite ir prie „Grafana“ adresu http://127.0.0.1:13000/d/log-analysis-overview.
+   **Palaukite, kol prie visų šešių konteinerių bus parašyta „Healthy“.** Pirmą kartą atsiunčiama apie 1,1 GB (diske reikia 6 GB vietos), todėl paleidimas trunka nuo kelių minučių iki pusvalandžio.
 
-4. Patikrinkite, ar veikia visos sistemos dalys. Paskutinė eilutė turi būti „Patikra sėkminga.“
+6. **Naršyklėje atverkite http://127.0.0.1:18080 ir prisijunkite vardu `admin` ir slaptažodžiu `Bakalauras-demo`.** Pirmieji įrašai puslapyje „Apžvalga“ pasirodo per minutę.
 
-   ```sh
-   docker compose exec dashboard python patikra.py
-   ```
+Toliau peržiūrėkite skydelio puslapius pagal [demonstracijos vadovą](gynimas/README.md#ką-peržiūrėti).
 
-5. Baigę peržiūrą, sustabdykite demonstraciją ir ištrinkite jos duomenis.
+### Jei paleisti nepavyko
 
-   ```sh
-   docker compose down -v
-   ```
-
-Ką verta peržiūrėti kiekviename puslapyje, kaip sistemą išbandyti su savo įrašais ir ką daryti, jei paleisti nepavyksta, aprašyta [demonstracijos vadove](gynimas/README.md).
-
-## Testai
-
-Visus 546 automatinius testus (328 detektoriaus ir 218 skydelio) paleidžia viena komanda, vykdoma tame pačiame kataloge `gynimas`. Ji naudoja laikiną konteinerį, todėl „Python“ ir „Node.js“ kompiuteryje nereikia.
-
-```sh
-docker compose run --rm testai
-```
-
-Daugiausia laiko užima priklausomybių atsisiuntimas, o patys testai trunka iki pusės minutės. Rezultatuose turi būti `328 passed` ir `218 passed`. Kaip testus vykdyti be „Docker“, nurodyta [vertinimo apraše](docs/vertinimas.md#testai-be-docker).
-
-## Demonstracija ir visa sistema
-
-Demonstracija naudoja tą patį detektoriaus ir skydelio kodą bei tuos pačius konfigūracijos failus kaip ir visa sistema, tačiau skirta tik peržiūrai.
-
-| | Demonstracija | Visa sistema |
-| --- | --- | --- |
-| Paskirtis | Peržiūra viename kompiuteryje | Įmonės tinklo stebėjimas |
-| Operacinė sistema | Windows, macOS arba Linux | Linux |
-| Paslaugų aprašas | `gynimas/compose.yaml` | `docker-compose.yml` |
-| Žurnalai | Imituojami įrenginiai ir sugeneruota ataka | Prijungti kompiuteriai, serveriai ir tinklo įrenginiai |
-| Pasiekiamumas | Tik tame pačiame kompiuteryje | Visame tinkle, gamybiniu režimu per HTTPS |
-| Nenaudojama | TLS, telemetrijos priėmimo mazgas, kompiuterių prijungimas | – |
-
-Darbo 4 priedo dalyje „Demonstracinis diegimas“ aprašytas visos sistemos paleidimas Linux kompiuteryje, o ne ši demonstracija.
-
-## Kaip veikia sistema
-
-Syslog pranešimus priima „syslog-ng“, o Windows kompiuterių įvykius – telemetrijos priėmimo mazgas („Grafana Alloy“), kuris tikrina klientų sertifikatus. Visi įrašai saugomi „Loki“ saugykloje. Detektorius juos tikrina kas 5 s (gamybiniu režimu kas 60 s) ir naujus įspėjimus įrašo į istoriją, kurią rodo skydelis.
-
-| Aptikimo sluoksnis | Ką aptinka |
+| Pranešimas | Ką daryti |
 | --- | --- |
-| Taisyklės | 21 įspėjimų tipas pagal syslog (3), Windows (14) ir Linux auditd (4) įrašus. Visi tipai susieti su ATT&CK technikomis. |
-| Statistinis | Žurnalų kiekio šuolis (z balas didesnis nei 3) ir klaidų dalis, viršijanti 30 %. |
-| Mašininio mokymosi (ML) | Nuokrypiai nuo įprastos veiklos, nustatomi izoliacijos miško metodu (angl. *Isolation Forest*). Nuolatinės stebėsenos metu sluoksnis išjungtas dėl klaidingų įspėjimų ir vertinamas atskirai. |
+| `failed to connect to the docker API`, `The system cannot find the file specified`, `Cannot connect to the Docker daemon` | „Docker“ dar neveikia. Katalogo nekeiskite, atlikite 3 žingsnį ir komandą pakartokite. |
+| `'docker' is not recognized`, `command not found` | Atverkite naują terminalo langą. Jei nepadeda, atlikite 2 žingsnį. |
+| `no configuration file provided` | Terminalas atvertas kitame kataloge. Pakartokite 4 žingsnį. |
+
+Kiti pranešimai paaiškinti [klaidų lentelėje](gynimas/README.md#klaidos).
+
+## Patikra, testai ir sustabdymas
+
+Komandas vykdykite tame pačiame terminalo lange.
+
+| Tikslas | Komanda | Ką turite matyti |
+| --- | --- | --- |
+| Patikrinti, ar viskas veikia | `docker compose exec dashboard python patikra.py` | Paskutinė eilutė – „Patikra sėkminga.“ Jei jos nėra, po minutės pakartokite. |
+| Paleisti visus 546 testus | `docker compose run --rm testai` | Po kelių minučių – `328 passed` ir `218 passed`. |
+| Sustabdyti ir ištrinti duomenis | `docker compose down -v` | Prie konteinerių – „Removed“. |
+
+## Kiti vadovai
+
+- [Demonstracija](gynimas/README.md): kaip įdiegti „Docker“, ką peržiūrėti, [kaip patikrinti, ar sistema atitinka reikalavimus](gynimas/README.md#reikalavimų-patikra), ir [kaip ją vėl paleisti arba pašalinti](gynimas/README.md#sustabdymas-ir-pašalinimas).
+- [Vertinimas](docs/vertinimas.md): kaip patikrinti darbo teiginius ir pakartoti matavimus su viešais duomenų rinkiniais.
+- [Diegimas](docs/diegimas.md): kaip visą sistemą įdiegti įmonėje (darbo 4 priedas).
+- [Laboratorija](lab/README.md): kaip pakartoti bandymus virtualiosiose mašinose.
 
 ## Kodo išdėstymas
 
 | Vieta | Paskirtis | Aprašyta darbe |
 | --- | --- | --- |
-| `anomaly-detector/` | Anomalijų detektorius: aptikimo variklis, syslog taisyklės, statistinis ir ML sluoksniai (`detector.py`), Windows ir Linux taisyklės (`windows_rules.py`, `linux_rules.py`), sąsaja su ATT&CK (`attack_catalog.py`) | 2.4 ir 3.2 poskyriai, 8 ir 9 lentelės |
-| `anomaly-detector/evaluation/` | Vertinimo įrankis: rinkinių įkėlimas, žurnalų atkartojimas ir rodiklių skaičiavimas | 3.2, 4.1 ir 4.3 poskyriai |
-| `dashboard/app/` | Valdymo skydelis: REST API ir SSE maršrutai (`routers/`), serverio paslaugos (`services/`), naudotojo sąsaja (`static/`) | 3.2 ir 3.3 poskyriai, 28 lentelė |
-| `config/` | „syslog-ng“, „Alloy“, „Loki“ ir „Grafana“ konfigūracija | 3.1 poskyris, 3 priedas |
-| `docker-compose.yml`, `docker-compose.prod.yml` | Visos sistemos paslaugos ir gamybinio režimo nustatymai | 3.1 poskyris, 29 lentelė |
-| `setup-collector.sh`, `tools/gen-certs.sh`, `onboarding/` | Kolektoriaus diegimas, sertifikatai, Windows ir Linux kompiuterių prijungimas | 3.3 poskyris, 4 priedas |
-| `lab/`, `tools/measure_resources.sh` | Laboratorijos bandymų scenarijai ir išteklių matavimas | 4.1, 4.3 ir 4.4 poskyriai |
+| `anomaly-detector/` | Detektorius: aptikimo sluoksniai (`detector.py`), taisyklės (`windows_rules.py`, `linux_rules.py`), susiejimas su ATT&CK (`attack_catalog.py`) | 2.4 ir 3.2 poskyriai, 8 ir 9 lentelės |
+| `anomaly-detector/evaluation/` | Vertinimo įrankis | 3.2, 4.1 ir 4.3 poskyriai |
+| `dashboard/app/` | Valdymo skydelis: API (`routers/`), paslaugos (`services/`), naudotojo sąsaja (`static/`) | 3.2 ir 3.3 poskyriai, 28 lentelė |
+| `config/`, `docker-compose.yml` | Visos sistemos paslaugos ir jų konfigūracija | 3.1 poskyris, 29 lentelė, 3 priedas |
+| `setup-collector.sh`, `tools/`, `onboarding/` | Diegimas, sertifikatai, kompiuterių prijungimas | 3.3 poskyris, 4 priedas |
+| `lab/`, `tools/measure_resources.sh` | Laboratorijos bandymai ir išteklių matavimas | 4.1, 4.3 ir 4.4 poskyriai |
 | `anomaly-detector/tests/`, `dashboard/tests/` | Automatiniai testai | 4.1 ir 4.2 poskyriai |
-| `gynimas/` | Demonstracijos paslaugos (`compose.yaml`), jos vadovas, automatinė patikra ir testų paleidimas | – |
-| `docs/` | Diegimo, priežiūros ir vertinimo aprašai | 4 priedas |
-| `demo.sh`, `setup-host-syslog-ng.sh` | Veikiančios visos sistemos pristatymo komandos ir kolektoriaus kompiuterio žurnalų siuntimas | – |
 
-Detektoriaus kodą patogu pradėti skaityti nuo metodo `Engine.run_cycle` faile [detector.py](anomaly-detector/detector.py), nes jis įvykdo vieną aptikimo ciklą (darbo 11 pav.). Skydelio serverio dalies pradžia yra [dashboard/app/main.py](dashboard/app/main.py), o naudotojo sąsajos – [dashboard/app/static/js/main.js](dashboard/app/static/js/main.js).
+Kodą patogu pradėti skaityti nuo failo [detector.py](anomaly-detector/detector.py) metodo `Engine.run_cycle`, kuris įvykdo vieną aptikimo ciklą (darbo 11 pav.).
 
-## Kas sukurta baigiamajame darbe
+## Pastabos
 
-Iš autoriaus 2026 m. kursinio darbo perimtas syslog pranešimų surinkimas per UDP ir TCP, „Loki“ ir „Grafana“ naudojimas, trijų sluoksnių detektorius su trimis syslog taisyklėmis ir dvikalbis skydelis su įrenginių žemėlapiu, tiesioginiais atnaujinimais ir HTTP pranešimais. Baigiamajame darbe programa „Promtail“, kurios gamintojas nebepalaiko, pakeista „Grafana Alloy“. Be to, pridėta:
-
-- syslog priėmimas per TLS, telemetrijos priėmimo mazgas, diegimo paketai Windows ir Linux kompiuteriams;
-- 18 taisyklių Windows ir Linux įvykiams;
-- visų taisyklių įspėjimų tipų sąsaja su ATT&CK technikomis;
-- skydelio paskyros ir rolės, ATT&CK aprėpties ir įrenginio puslapiai;
-- gamybinis režimas, įdiegiamas viena komanda;
-- vertinimo įrankis ir laboratorijos bandymų scenarijai.
-
-Abi versijos palygintos darbo 3 priedo 26 lentelėje.
-
-## Naudojamos programos
-
-| Programa | Versija | Paskirtis |
-| --- | --- | --- |
-| syslog-ng | 4.13.1 | Syslog pranešimų priėmimas |
-| Grafana Alloy | 1.23.0 | Žurnalų perdavimas į „Loki“, telemetrijos priėmimo mazgas ir Windows agentas |
-| Grafana Loki | 3.7.11 | Žurnalų saugykla |
-| Grafana | 13.4.1 | Žurnalų grafikai |
-| Python | 3.15 | Detektorius („scikit-learn“) ir skydelio serverio dalis („FastAPI“) |
-| Docker Compose | 2.24 ar naujesnė | Paslaugų paleidimas |
-
-Darbo 12 lentelėje nurodyta „Grafana“ 13.4.0. Čia naudojama 2026-12-22 išleista 13.4.1 versija, kurioje gamintojas ištaisė saugumo spragas.
-
-„Grafana“ ir „Loki“ platinamos pagal AGPLv3, „Alloy“ – pagal „Apache 2.0“, „syslog-ng“ – pagal LGPL ir GPL licencijas. Windows kompiuteriuose diegiama „Sysmon“ yra nemokama uždarojo kodo programa.
-
-Skydelio kataloge `dashboard/app/static/` yra ir trečiųjų šalių failų: „Chart.js“ 4.6.3 ir „Tailwind CSS“ 4.3.5 (MIT licencija), šriftai „Inter“ (SIL OFL 1.1) ir „Material Symbols“ (Apache 2.0). Jie laikomi kartu su programa, kad skydelis veiktų be interneto ryšio. Licencijų tekstai pateikti faile [LICENSES.txt](dashboard/app/static/LICENSES.txt).
-
-## Kas neįtraukta
-
-Kartu su kodu nepateikiami tyrimo duomenų rinkiniai, bandymų rezultatai ir autoriaus darbo užrašai. Viešus rinkinius atsiunčia vertinimo įrankis ([aprašas](docs/vertinimas.md)). Visos sistemos slaptažodžiai ir sertifikatai sukuriami ją diegiant, todėl kode jų nėra. Kode įrašytas tik demonstracijos slaptažodis, nes ji pasiekiama tik tame pačiame kompiuteryje.
+- Kuo sistema skiriasi nuo kursiniame darbe sukurtos sistemos, parodyta darbo 26 lentelėje.
+- Darbo 12 lentelėje nurodyta „Grafana“ 13.4.0, o čia naudojama 13.4.1, kurioje ištaisytos saugumo spragos.
+- Kode įrašytas slaptažodis skirtas tik demonstracijai ir bandymams. Diegiant sistemą įmonėje, slaptažodžius sugeneruoja `setup-collector.sh`.
+- Skydelio bibliotekų ir šriftų licencijos pateiktos faile [LICENSES.txt](dashboard/app/static/LICENSES.txt).
+- Tyrimo duomenys ir bandymų rezultatai į archyvą neįtraukti.

@@ -1,168 +1,173 @@
 # Laboratorijos bandymai
 
-Virtualiųjų mašinų laboratorijoje vykdomos atakos, kurių pradžios ir pabaigos laikas užrašomas (etaloninis žymėjimas, angl. *ground truth*). Taip gauti duomenys papildo viešus AIT-LDS ir OTRF rinkinius. Virtualiosios mašinos žurnalus siunčia į tą patį kolektorių, todėl jo keisti nereikia. Kode minimi RQ1–RQ4 atitinka darbo tyrimo klausimus TK1–TK4, o vertinimo metodika aprašyta darbo 4.1 poskyryje.
+Pagal šį vadovą pakartosite darbo 4.1 poskyryje aprašytus bandymus virtualiosiose mašinose. Programai peržiūrėti jų nereikia. Bandymai su viešais rinkiniais aprašyti [vertinimo vadove](../docs/vertinimas.md).
 
-Išsamesnis aprašas anglų kalba, įskaitant virtualiosios mašinos sukūrimą, pateiktas faile [QUICKSTART.en.md](QUICKSTART.en.md).
+Reikia Linux kompiuterio su „libvirt“ ir bent 25 val. stebėjimui be atakų. Darbo 16–18 lentelių duomenys gauti be mašinos `linux-target`. Jei rezultatus lyginsite su jomis, šios mašinos nenaudokite.
 
-Programai peržiūrėti šių bandymų kartoti nereikia. Jiems reikia Linux kompiuterio su „libvirt“, trijų virtualiųjų mašinų ir bent 25 valandų stebėjimo be atakų. Matavimus su viešais rinkiniais galima pakartoti be laboratorijos pagal [vertinimo aprašą](../docs/vertinimas.md).
+## Mašinos
 
-## Virtualiosios mašinos
+| Mašina | Sistema | Atmintis | Paskirtis |
+|---|---|---|---|
+| `collector` | Linux, pagrindinis kompiuteris | – | Kolektorius, adresas `192.168.122.1` |
+| `win10-lab` | Windows 10 (kaip darbe) arba 11 | 4 GB | Stebimas kompiuteris („Sysmon“, „Alloy“, „Atomic Red Team“) |
+| `linux-target` | Ubuntu, Debian arba RHEL | 2 GB | Atakuojamas serveris (`sshd`, „rsyslog“, `auditd`) |
+| `kali` | Kali Linux | 2 GB | Atakuojantis kompiuteris (`hydra`, `nmap`) |
 
-| Mašina | Paskirtis | Atmintis | Pastabos |
-| --- | --- | --- | --- |
-| `collector` | Kolektorius (šis projektas) | – | Veikia pagrindiniame kompiuteryje: `docker compose --profile anomaly --profile endpoints up -d` |
-| `win11-lab` | Windows 10 arba 11 darbo vieta (darbo bandymuose – Windows 10) | 4 GB | „Sysmon“ ir „Alloy“ agentas, siunčiantis Security, Sysmon ir PowerShell įvykius |
-| `linux-target` | Linux serveris, kuris atakuojamas | 2 GB | sshd, „rsyslog“ per TLS ir auditd (syslog įskiepis) |
-| `kali` | Atakuojantis kompiuteris | 2 GB | hydra, nmap |
+Virtualiosiose mašinose nustatykite lentelėje nurodytus kompiuterių vardus. Kaip parengti jų tinklą, sukurti Windows mašiną ir perkelti į ją failus, aprašyta faile [QUICKSTART.en.md](QUICKSTART.en.md). **Jo [1 dalies](QUICKSTART.en.md#1-host-network) `iptables` komandas pakartokite kaskart iš naujo paleidę pagrindinį kompiuterį**, nes kitaip mašinos gali neturėti interneto ryšio.
 
-Naudojamas libvirt NAT tinklas (dažniausiai `192.168.122.0/24`), o kolektorius pasiekiamas tilto adresu `192.168.122.1`. Parengę kiekvieną virtualiąją mašiną, padarykite momentinę jos kopiją, kad bandymus būtų galima kartoti.
+## 1. Kolektorius
 
-Rengiant mašinas, joms reikia interneto ryšio. Pagrindiniame kompiuteryje veikiantis „Docker“ gali jį užblokuoti. Tokiu atveju įvykdykite `iptables` komandas iš [QUICKSTART.en.md](QUICKSTART.en.md) 1 dalies ir kartokite jas po kiekvieno pagrindinio kompiuterio paleidimo iš naujo.
+Kolektoriaus komandas vykdykite pagrindiniame projekto kataloge.
 
-## 1. Sertifikatai
+1. Jei sistema dar neįdiegta, [sukurkite `.env` failą](../docs/diegimas.md#demonstracinis-režimas).
 
-Pirmiausia sukurkite `.env` failą su slaptažodžiais ([aprašas](../docs/diegimas.md#demonstracinis-režimas)).
+2. Sukurkite sertifikatus ir įjunkite syslog priėmimą per TLS. Jei prie kolektoriaus jau prijungta kompiuterių, komandoje `server` nurodykite ir adresą, kuriuo jie jungiasi.
+
+   ```bash
+   tools/gen-certs.sh ca
+   tools/gen-certs.sh server 192.168.122.1
+   tools/gen-certs.sh client win10-lab
+   cp config/syslog-ng/conf.d/tls.conf.example config/syslog-ng/conf.d/tls.conf
+   ```
+
+3. Paleiskite sistemą be demonstracinių įrenginių žurnalų, nes jie pakeistų rezultatus.
+
+   ```bash
+   SYNTHETIC_TRAFFIC=false docker compose --profile anomaly --profile endpoints up -d
+   docker compose restart syslog-ng alloy-gateway
+   ```
+
+4. Nukopijuokite failus į virtualiąsias mašinas.
+
+   | Kolektoriuje | `win10-lab` | `linux-target` |
+   |---|---|---|
+   | Katalogai `lab` ir `onboarding` | `C:\bakalauras-lab` | Vienas šalia kito |
+   | `certs/ca.crt` | `C:\bakalauras-lab\certs\ca.crt` | `/etc/ssl/certs/bakalauras-ca.crt` |
+   | `certs/clients/win10-lab.crt` | `C:\bakalauras-lab\certs\client.crt` | – |
+   | `certs/clients/win10-lab.key` | `C:\bakalauras-lab\certs\client.key` | – |
+
+   Į `kali` nukopijuokite tik katalogą `lab`.
+
+## 2. Virtualiosios mašinos
+
+Windows komandas vykdykite kataloge `lab\windows` administratoriaus teisėmis, Linux ir Kali – kataloge `lab`.
+
+1. Parenkite mašiną `win10-lab`.
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File provision.ps1 -Collector 192.168.122.1 -CertDir C:\bakalauras-lab\certs
+   ```
+
+2. Parenkite mašiną `linux-target`.
+
+   ```bash
+   sudo COLLECTOR=192.168.122.1 CA_FILE=/etc/ssl/certs/bakalauras-ca.crt ./linux/provision.sh
+   ```
+
+3. Mašinoje `kali` išskleiskite slaptažodžių sąrašą.
+
+   ```bash
+   sudo gunzip /usr/share/wordlists/rockyou.txt.gz
+   ```
+
+4. Patikrinkite, ar skydelio puslapyje „Įrenginiai“ atsirado `win10-lab` ir `linux-target`. „Grafana“ puslapyje „Explore“ užklausos `{job="windows"}` ir `{job="syslog", host="linux-target"} |= "type="` turi rasti įrašų.
+
+5. Padarykite momentines mašinų kopijas.
+
+## 3. Stebėjimas be atakų
+
+1. Įdiekite visus Windows naujinimus ir tolesnius pristabdykite, nes paleidus mašiną iš naujo stebėjimas nutrūktų.
+
+2. Užsirašykite pradžios laiką (UTC) ir mašinų `win10-lab` bei `linux-target` konsolėse 25 val. imituokite įprastą veiklą ([patarimai](QUICKSTART.en.md#5-attack-free-window)).
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File benign.ps1 -DurationSeconds 90000
+   ```
+
+   ```bash
+   DURATION=90000 ./linux/benign.sh
+   ```
+
+3. Iki pabaigos prie mašinų nesijunkite nuotoliniu būdu, nepaleiskite iš naujo konteinerių ir nevykdykite vertinimo komandų.
+
+## 4. Atakos
+
+1. Mašinoje `win10-lab` sudarykite testų planą, jį peržiūrėkite ir išsaugokite.
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File run-atomics.ps1 -OutDir C:\lab-results -ExcludeFile exclude-workgroup.txt -PlanOnly
+   ```
+
+2. Tą pačią komandą įvykdykite be `-PlanOnly`. Numatytųjų pertraukų (`-SettleMinutes`, `-BurstGapSeconds`) nekeiskite, nes jos atskiria testų įspėjimus.
+
+3. Mašinoje `kali` paleiskite atakas, nurodę `linux-target` IP adresą.
+
+   ```bash
+   sudo TARGET=192.168.122.50 ./kali/attacks.sh
+   ```
+
+## 5. Vertinimas
+
+Kolektoriuje komandas vykdykite po vieną.
+
+1. Sukurkite rezultatų katalogus. Jei `id -u` rodo ne 1000, `.env` faile nurodykite `EVAL_UID` ir `EVAL_GID`.
+
+   ```bash
+   RAW=eval-results/lab-win/raw-20261102-150351
+   mkdir -p datasets $RAW
+   ```
+
+2. Į katalogą `$RAW` nukopijuokite Windows katalogo `C:\lab-results` turinį ir Kali failą `ground_truth.jsonl`.
+
+3. Sujunkite etaloninio žymėjimo failus (testų laiko žymas). Jei Kali atakų nebuvo, paskutinį failą praleiskite.
+
+   ```bash
+   python3 lab/collect_ground_truth.py $RAW/ground_truth.json $RAW/ground_truth-*.json $RAW/defender-*.json $RAW/ground_truth.jsonl
+   ```
+
+4. Praėjus 30 min. po paskutinio testo, žurnalus perkelkite į vertinimo „Loki“. Rinkinio vardas kaskart turi būti naujas.
+
+   ```bash
+   docker compose --profile eval run --rm -v "$PWD/lab:/lab:ro" --entrypoint python evaluator /lab/export_run.py --dataset lab-win --ground-truth /results/lab-win/raw-20261102-150351/ground_truth.json
+   ```
+
+   Stebėjimo be atakų žurnalams vietoj `--ground-truth` nurodykite laiką: `--dataset lab-benign --start 2026-11-03T08:00:00Z --end 2026-11-04T09:00:00Z`.
+
+5. Įvertinkite kiekvieną rinkinį. Jei projektą išskleidėte iš archyvo, pirmąją eilutę praleiskite.
+
+   ```bash
+   export GIT_SHA=$(git describe --always --dirty)
+   docker compose --profile eval run --rm evaluator run --dataset lab-win --run-id lab --step 5
+   docker compose --profile eval run --rm evaluator score --dataset lab-win --run-id lab
+   docker compose --profile eval run --rm evaluator report --dataset lab-win --run-id lab
+   ```
+
+   Stebėjimo be atakų rinkinius įvertinkite ir su ML sluoksniu: prie `run` pridėkite `--ml`, o visose komandose nurodykite kitą `--run-id`.
+
+Su darbu lyginkite failo `eval-results/lab-win/runs/lab/metrics.json` laukus `layers_windowed`, `alert_counts` ir `technique_recall`, nes ekrane rodomi ciklų, o ne 5 min. langų rodikliai. Vertinama taip:
+
+- Stebint be atakų, klaidingas yra kiekvienas įspėjimas.
+- Testas aptiktas, jei įspėjime nurodyta jo technika arba tos technikos potipis. Bendresnė technika neįskaitoma.
+- Neaptikti testai, kuriems trūko būtinųjų sąlygų arba kuriuos užfiksavo „Defender“, neskaičiuojami.
+
+## 6. Išteklių matavimas
+
+Pirmą kartą matuokite be prijungtų kompiuterių, antrą – kai `win10-lab` siunčia žurnalus. Bendra konteinerių atmintis neturi viršyti 2 GB.
 
 ```bash
-tools/gen-certs.sh ca
-tools/gen-certs.sh server 192.168.122.1      # kolektoriaus adresas sertifikate
-tools/gen-certs.sh client win11-lab          # certs/clients/win11-lab.{crt,key}, įtraukiamas į mazgo sąrašą
-cp config/syslog-ng/conf.d/tls.conf.example config/syslog-ng/conf.d/tls.conf
-docker compose --profile anomaly --profile endpoints up -d
-docker compose restart syslog-ng alloy-gateway   # jei sistema jau veikė
-```
-
-Į `win11-lab` katalogą `C:\bakalauras-certs` nukopijuokite `certs/ca.crt`, `certs/clients/win11-lab.crt` (pavadinimu `client.crt`) ir `certs/clients/win11-lab.key` (pavadinimu `client.key`). Į `linux-target` nukopijuokite `certs/ca.crt` pavadinimu `/etc/ssl/certs/bakalauras-ca.crt`. Į abi mašinas perkelkite ir projekto katalogus `lab/` bei `onboarding/`, išlaikydami jų tarpusavio išdėstymą, nes mašinos rengiamos tais pačiais scenarijais kaip kiti prijungiami kompiuteriai (žr. [diegimo aprašą](../docs/diegimas.md#kompiuterių-prijungimas)). Į `kali` pakanka perkelti `lab/`.
-
-Toliau Windows komandos vykdomos kataloge `lab\windows`, Linux ir Kali – kataloge `lab`, o kolektoriaus – pagrindiniame projekto kataloge.
-
-## 2. Virtualiųjų mašinų parengimas
-
-```powershell
-# win11-lab (administratorius): onboarding/windows/install.ps1 („Sysmon“, audito politika, „Alloy“) ir Atomic Red Team
-powershell -ExecutionPolicy Bypass -File provision.ps1 -Collector 192.168.122.1 -CertDir C:\bakalauras-certs
-```
-
-```bash
-# linux-target (root): sshd ir onboarding/linux/setup.sh („rsyslog“ per TLS 6514, auditd syslog įskiepis)
-sudo COLLECTOR=192.168.122.1 CA_FILE=/etc/ssl/certs/bakalauras-ca.crt ./linux/provision.sh
-```
-
-Skydelio (`:8080`) įrenginių puslapyje turi atsirasti `win11-lab` ir `linux-target`. Windows įrašus rasite „Grafana“ puslapyje „Explore“ įvykdę užklausą `{job="windows"}`, o Linux auditd įrašus – užklausą `{job="syslog", host="linux-target"} |= "type="`.
-
-## 3. Demonstracinio srauto išjungimas
-
-Bandymų metu demonstracinis srautas turi būti išjungtas, kad sugeneruotos eilutės nepakeistų statistinio sluoksnio istorijos ir klaidingų įspėjimų dažnio.
-
-```bash
-SYNTHETIC_TRAFFIC=false docker compose up -d dashboard
-```
-
-## 4. Stebėjimas be atakų (klaidingi įspėjimai)
-
-Klaidingų įspėjimų dažniui (FPR) įvertinti 24–48 val. vykdoma tik įprasta veikla. Pirmoji valanda skirta statistinio sluoksnio istorijai sukaupti, todėl pakanka 25 val. Prieš pradėdami:
-
-- užbaikite „Windows Update“ diegimą (jei reikia, paleiskite mašiną iš naujo) ir pristabdykite tolesnius naujinimus, nes automatinis paleidimas iš naujo nutraukia `benign.ps1`;
-- nukopijuokite į virtualiąją mašiną naujausią `benign.ps1` ir padarykite momentinę jos kopiją.
-
-Stebėjimo metu prie mašinos nesijunkite. Nuotolinis „PowerShell“ su `-EncodedCommand` pats sukelia `win_suspicious_powershell` įspėjimą.
-
-```powershell
-powershell -ExecutionPolicy Bypass -File benign.ps1 -DurationSeconds 90000   # win11-lab, iš konsolės
-```
-
-```bash
-DURATION=90000 ./linux/benign.sh                                             # linux-target
-```
-
-Šis laikotarpis atakų intervalų neturi, todėl eksportuojamas pagal laiką (`--start` ir `--end`, žr. 6 dalį).
-
-## 5. Atakos su etaloniniu žymėjimu
-
-```powershell
-# win11-lab (administratorius): 1) tik testų planas (testai nevykdomi). Peržiūrėkite jį ir užfiksuokite prieš bandymą
-powershell -ExecutionPolicy Bypass -File run-atomics.ps1 -OutDir C:\lab-results -PlanOnly
-# 2) vertinamas bandymas; -ExcludeFile: iš anksto atmesti netinkami testai („<guid>  # priežastis“)
-powershell -ExecutionPolicy Bypass -File run-atomics.ps1 -OutDir C:\lab-results -ExcludeFile exclude-workgroup.txt
-```
-
-Prieš pirmą bandymą Kali sistemoje išskleiskite slaptažodžių sąrašą: `sudo gunzip /usr/share/wordlists/rockyou.txt.gz`. `TARGET` – `linux-target` mašinos IP adresas.
-
-```bash
-# kali: atakos prieš Linux taikinį (administratoriaus teisių reikia „nmap“ SYN skenavimui)
-sudo TARGET=192.168.122.50 ./kali/attacks.sh
-```
-
-Bandymo eiga (`run-atomics.ps1`):
-
-- Vienas laiko intervalas skirtas vienam Atomic Red Team testui (`-TestGuids`).
-- Testams reikalingi failai atsiunčiami prieš matuojamą laikotarpį, po to dar laukiama `-SettleMinutes` (10 min.).
-- Slaptažodžių spėjimo (4625) ir aplinkos tyrinėjimo testai atskiriami `-BurstGapSeconds` (330 s) pertraukomis, nes jų taisyklės skaičiuoja 5 min. įvykius. T1087.001 ir T1033 vykdomos kaip vienas `discovery-phase` scenarijus.
-- T1070.001 vykdoma paskutinė, nes ji išvalo saugumo žurnalą.
-- Rezultatai įrašomi į `ground_truth-*.json`, `defender-*.json` („Windows Defender“ aptikimai), `excluded-*.json` ir `attire-*/`. Technika, kurios aprašą pašalino „Defender“ (pvz., `T1059.001.yaml`), įrašoma į `excluded-*.json`.
-
-Aptiktų atvejų dalis skaičiuojama funkcijoje `metrics.technique_recall`:
-
-- Pasikartojančių įspėjimų epizodas įskaitomas tik jo pradžioje ir tik vienam intervalui. Intervalas baigiasi praėjus 5 min. po testo pabaigos arba prasidėjus kitam to paties kompiuterio testui. Kali atakų intervalai, kuriuose vietoj vardo nurodytas IP adresas, tinka bet kuriam kompiuteriui.
-- Atvejis laikomas aptiktu, kai įspėjime nurodyta ta pati technika arba jos potipis (pvz., T1110.001, kai testo technika yra T1110). Jei nurodyta tik bendresnė technika (pvz., T1110 vietoj T1110.003), aptikimas žymimas kaip dalinis ir į aptiktų atvejų dalį neįskaitomas.
-- Neaptikti testai, kuriems trūko būtinųjų sąlygų (`prereqs=not_met`) arba kuriuos užfiksavo „Defender“, į vardiklį neįtraukiami.
-- Pateikiama aptiktų atvejų dalis (bendra ir kiekvienos technikos) su Clopperio–Pearsono 95 % pasikliautinuoju intervalu ir technikų, kurioms yra taisyklės, atkūrimo vidurkis. Vidurkiui intervalas neskaičiuojamas.
-
-Failus `ground_truth-*.json` ir `defender-*.json` (Windows) bei `ground_truth.jsonl` (Kali) nukopijuokite į kolektoriaus katalogą `eval-results/lab-win/raw-<laikas>/`. Katalogus iš anksto sukurkite patys (`mkdir -p datasets eval-results/lab-win/raw-<laikas>`), kad jie priklausytų jums, o ne „Docker“, ir vertinimo konteineris galėtų į juos rašyti. Jei jūsų naudotojo numeris (`id -u`) ne 1000, `.env` faile nustatykite `EVAL_UID` ir `EVAL_GID`.
-
-## 6. Žymėjimo sujungimas ir vertinimas
-
-Komandas vykdykite po vieną, nes kitas kartu įklijuotas komandas gali perimti pirmosios paleistas konteineris.
-
-```bash
-# Vienas ground_truth.json iš visų šaltinių
-RAW=eval-results/lab-win/raw-20261102-150351
-python3 lab/collect_ground_truth.py $RAW/ground_truth.json \
-    $RAW/ground_truth-*.json $RAW/defender-*.json $RAW/ground_truth.jsonl
-
-# „Loki“ prievadas neatveriamas, todėl eksportuojama ir atkartojama „evaluator“ konteineryje.
-# Eksportuokite tik praėjus 30 min. po paskutinio testo (numatytoji atsarga).
-docker compose --profile eval run --rm -v "$PWD/lab:/lab:ro" --entrypoint python evaluator \
-    /lab/export_run.py --dataset lab-win --ground-truth /results/lab-win/raw-20261102-150351/ground_truth.json \
-    --live-loki http://loki:3100 --eval-loki http://loki-eval:3100 --results /results --datasets /datasets
-# Stebėjimui be atakų nurodykite kitą rinkinio vardą (--dataset lab-benign), o vietoj --ground-truth –
-# --start 2026-11-03T08:00:00Z --end 2026-11-04T09:00:00Z (laikas su zona). Tuo pačiu vardu eksportuoti galima tik kartą.
-
-# Kodo versija run.json faile. „Git“ kopijos neturint, šios eilutės nereikia (bus įrašyta „unknown“).
-export GIT_SHA=$(git describe --always --dirty)
-# Atkartojimas tuo pačiu aptikimo varikliu kaip nuolatinės stebėsenos metu. Žingsnis – 5 s, nes tarp testų tik 20–90 s.
-docker compose --profile eval run --rm evaluator run    --dataset lab-win --run-id lab --step 5
-docker compose --profile eval run --rm evaluator score  --dataset lab-win --run-id lab
-docker compose --profile eval run --rm evaluator report --dataset lab-win --run-id lab
-```
-
-`score` ekrane parodo kiekvieno sluoksnio tikslumą, atkūrimą, F1 ir FPR pagal detektoriaus ciklus. 5 min. langų rodikliai, aptiktų atvejų dalis pagal technikas ir įspėjimų skaičius prieš slopinimą ir po jo įrašomi į `metrics.json`. `report` sukuria LaTeX lenteles (`tables.tex`) ir laiko juostos grafiką (`timeline.pdf`).
-
-## 7. Išteklių matavimas (RQ4)
-
-Prieš matuodami sustabdykite `loki-eval` (`docker compose stop loki-eval`), nes vertinimo „Loki“ nėra nuolat veikiančios sistemos dalis.
-
-```bash
-# Be prijungtų kompiuterių
+docker compose stop loki-eval
 DURATION=1800 OUT=res-base.csv tools/measure_resources.sh
-# Su Windows ir „Sysmon“ telemetrija
 DURATION=1800 OUT=res-sysmon-full.csv tools/measure_resources.sh
 ```
-
-Palyginus vidutinę atmintį ir „Loki“ srautų skaičių, matyti, kiek išteklių reikia kompiuterių telemetrijai ir ar sistema neviršija 2 GB ribos.
 
 ## Failai
 
 | Failas | Paskirtis |
-| --- | --- |
-| `windows/provision.ps1` | Iš `-CertDir` failų parengia paketą, paleidžia `onboarding/windows/install.ps1` („Sysmon“, audito politika, scenarijų registravimas, „Alloy“) ir įdiegia Atomic Red Team |
-| `../onboarding/windows/config.alloy` | „Alloy“ agento konfigūracija: Security, Sysmon ir PowerShell įvykiai siunčiami į 3500 prievadą |
-| `windows/run-atomics.ps1` | Vykdo po vieną ATT&CK technikos testą, rašo etaloninį žymėjimą ir „Defender“ aptikimus, su `-PlanOnly` parengia tik planą |
-| `windows/benign.ps1` | Įprasta Windows veikla klaidingiems įspėjimams vertinti |
-| `windows/exclude-workgroup.txt` | Iš anksto atmesti testai, netinkami kompiuteriui be domeno |
-| `plans/` | Prieš bandymą užfiksuotas testų planas ir atmestų testų sąrašas |
-| `linux/provision.sh` | Taikinyje įdiegia sshd ir paleidžia `onboarding/linux/setup.sh` |
-| `linux/benign.sh` | Įprasta Linux veikla klaidingiems įspėjimams vertinti |
-| `kali/attacks.sh` | hydra ir nmap atakos su etaloniniu žymėjimu |
-| `collect_ground_truth.py` | Sujungia etaloninio žymėjimo failus ir testams priskiria „Defender“ aptikimus |
-| `export_run.py` | Pasirinkto laikotarpio žurnalus perkelia į `loki-eval`, kad juos būtų galima atkartoti |
+|---|---|
+| `windows/provision.ps1`, `linux/provision.sh` | Parengia mašinas scenarijais iš `onboarding` |
+| `windows/run-atomics.ps1`, `kali/attacks.sh` | Vykdo atakas ir užrašo jų laiką |
+| `windows/benign.ps1`, `linux/benign.sh` | Imituoja įprastą veiklą |
+| `windows/exclude-workgroup.txt` | Testai, netinkami kompiuteriui be domeno |
+| `plans/` | Darbo bandymo planas ir atmesti testai |
+| `collect_ground_truth.py` | Sujungia laiko žymas ir „Defender“ aptikimus |
+| `export_run.py` | Perkelia žurnalus į vertinimo „Loki“ |
