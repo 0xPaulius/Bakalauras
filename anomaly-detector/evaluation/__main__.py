@@ -75,7 +75,7 @@ def cmd_score(args) -> None:
     result = score(run_dir / "ticks.jsonl", _dataset_dir(args) / "meta.json",
                    window_minutes=args.window, bootstrap=args.bootstrap)
     (run_dir / "metrics.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
-    for layer, m in result["layers"].items():
+    for layer, m in result["layers_windowed"].items():
         print(f"{layer:12s} P={m['precision']:.3f} R={m['recall']:.3f} F1={m['f1']:.3f} "
               f"FPR={m['fpr']:.4f} TP/FP/FN={m['tp']}/{m['fp']}/{m['fn']}")
 

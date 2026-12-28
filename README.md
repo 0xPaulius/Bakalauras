@@ -2,7 +2,13 @@
 
 Pauliaus Turausko bakalauro baigiamojo darbo programa. Vilniaus universiteto Kauno fakultetas, 2026 m.
 
-Sistema renka kompiuterių, serverių ir tinklo įrenginių žurnalus, ieško juose atakų požymių ir rodo įspėjimus valdymo skydelyje. Demonstracija veikia viename Windows, macOS arba Linux kompiuteryje. Ji imituoja keturis įrenginius ir vieną ataką, o prie kitų kompiuterių nesijungia. Detektoriaus ir skydelio kodas joje toks pat kaip visoje sistemoje.
+Sistema renka kompiuterių, serverių ir tinklo įrenginių žurnalus. Detektorius yra programos dalis, kuri žurnaluose ieško atakų požymių. Aptikusi tokių požymių, sistema rodo įspėjimus valdymo skydelyje.
+
+Demonstracija veikia viename Windows, macOS arba Linux kompiuteryje. Ji imituoja keturis įrenginius ir vieną ataką, o prie kitų kompiuterių nesijungia. Detektoriaus ir skydelio kodas joje toks pat kaip visoje sistemoje.
+
+Demonstracijai reikia atskiros programos „Docker“. Jei pradėsite nuo jos diegimo, iš viso numatykite iki 80 min. Diegimas trunka apie 10–20 min., pirmas paleidimas – iki pusvalandžio, o peržiūra – 20–30 min.
+
+Jei laiko mažai, peržiūrėkite [demonstracijos vadovo paveikslus](gynimas/README.md#ką-peržiūrėti). Daugiau paveikslų rasite atskirai pateikto bakalauro darbo 5 priede.
 
 ## Paleidimas
 
@@ -10,25 +16,28 @@ Sistema renka kompiuterių, serverių ir tinklo įrenginių žurnalus, ieško ju
    - Windows: dešiniuoju pelės klavišu spustelėkite archyvą, pasirinkite „Extract All...“ (liet. „Išskleisti visus...“) ir nurodykite katalogą `C:\bakalauras`.
    - macOS ir Linux: išskleistą katalogą perkelkite į savo namų katalogą.
 
-   Tada šį vadovą (failą `README.html` su naršyklės piktograma) atverkite iš išskleisto katalogo, nes kitaip neveiks nuorodos.
+   Išskleistame kataloge atverkite šio vadovo kopiją naršyklei (`README.html`). Atvėrus vadovą tiesiai iš archyvo, nuorodos neveiks.
 
-2. **[Įdiekite „Docker“](gynimas/README.md#docker-diegimas), jei jos dar neturite.** Ši programa paleidžia demonstracijos dalis atskiruose konteineriuose.
+2. **Jei „Docker“ dar neturite, [įdiekite ją](gynimas/README.md#docker-diegimas).** „Docker“ paleidžia šešias demonstracijos dalis. Kiekviena veikia atskiroje aplinkoje, vadinamoje konteineriu.
 
-3. **Paleiskite „Docker Desktop“ ir palaukite, kol jos lango apačioje pasirodys užrašas „Engine running“.** Iki tol `docker` komandos neveikia. Linux kompiuteryje vietoj to įvykdykite `sudo systemctl start docker` ir prieš kiekvieną `docker` komandą rašykite `sudo`.
+3. **Windows ir macOS kompiuteriuose paleiskite „Docker Desktop“.** Palaukite, kol lango apačioje pasirodys užrašas „Engine running“. Iki tol `docker` komandos neveikia.
+
+   Linux kompiuteryje programų meniu suraskite terminalą. Atverkite jį ir įvykdykite `sudo systemctl start docker`.
 
 4. **Atverkite terminalą kataloge `gynimas`.** Šį katalogą rasite išskleistame kataloge `programos_kodas_Paulius_Turauskas`.
    - Windows: atverkite katalogą `gynimas`, dešiniuoju pelės klavišu spustelėkite tuščią vietą ir pasirinkite „Open in Terminal“ (liet. „Atidaryti naudojant terminalą“). Jei tokio punkto nėra, lango adreso juostoje įrašykite `powershell` ir paspauskite „Enter“.
    - macOS: „Finder“ lange atverkite katalogą `gynimas`. Kelio juostoje lango apačioje (ji įjungiama meniu „View“, „Show Path Bar“) dešiniuoju pelės klavišu spustelėkite „gynimas“ ir pasirinkite „Open in Terminal“.
+   - Linux kompiuteryje tame pačiame terminale įvykdykite `cd ~/programos_kodas_Paulius_Turauskas/gynimas`.
 
    Terminalo eilutėje turite matyti katalogo pavadinimą `gynimas`.
 
-5. **Įklijuokite į terminalą šią paleidimo komandą ir paspauskite „Enter“.**
+5. **Paleiskite demonstraciją.** Linux kompiuteryje prieš šią ir visas kitas `docker` komandas rašykite `sudo`. Įklijuokite komandą į terminalą ir paspauskite „Enter“.
 
    ```sh
    docker compose up -d --build --wait
    ```
 
-   **Palaukite, kol prie visų šešių konteinerių bus parašyta „Healthy“.** Pirmą kartą atsiunčiama apie 1,1 GB (diske reikia 6 GB vietos), todėl paleidimas trunka nuo kelių minučių iki pusvalandžio.
+   **Palaukite, kol prie visų šešių konteinerių bus parašyta „Healthy“.** Pirmą kartą atsiunčiama apie 1,1 GB duomenų. Demonstracijai reikia 6 GB vietos diske. Prie [„Docker“ diegimo vadove](gynimas/README.md#docker-diegimas) nurodyto kiekio šios vietos pridėti nereikia.
 
 6. **Naršyklėje atverkite http://127.0.0.1:18080 ir prisijunkite vardu `admin` ir slaptažodžiu `Bakalauras-demo`.** Pirmieji įrašai puslapyje „Apžvalga“ pasirodo per minutę.
 
@@ -46,13 +55,15 @@ Kiti pranešimai paaiškinti [klaidų lentelėje](gynimas/README.md#klaidos).
 
 ## Patikra, testai ir sustabdymas
 
-Komandas vykdykite tame pačiame terminalo lange.
+Jei norite tik pamatyti, kaip programa veikia, testų paleisti nereikia. Pasirinktą komandą vykdykite tame pačiame terminalo lange.
 
 | Tikslas | Komanda | Ką turite matyti |
 | --- | --- | --- |
 | Patikrinti, ar viskas veikia | `docker compose exec dashboard python patikra.py` | Paskutinė eilutė – „Patikra sėkminga.“ Jei jos nėra, po minutės pakartokite. |
 | Paleisti visus 546 testus | `docker compose run --rm testai` | Po kelių minučių – `328 passed` ir `218 passed`. |
-| Sustabdyti ir ištrinti duomenis | `docker compose down -v` | Prie konteinerių – „Removed“. |
+| Sustabdyti demonstraciją ir pašalinti jos konteinerius, žurnalus, įspėjimus bei paskyras | `docker compose down -v` | Prie konteinerių – „Removed“. |
+
+Pašalinus demonstraciją, lieka išskleisto archyvo failai, „Docker“ programa ir atsiųsti konteinerių atvaizdai. Atvaizdas yra šablonas, pagal kurį „Docker“ sukuria konteinerį. Jei norite išsaugoti duomenis arba pašalinti ir atvaizdus, pasirinkite [kitą sustabdymo komandą](gynimas/README.md#sustabdymas-ir-pašalinimas).
 
 ## Kiti vadovai
 

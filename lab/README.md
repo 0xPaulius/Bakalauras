@@ -1,8 +1,8 @@
 # Laboratorijos bandymai
 
-Pagal šį vadovą pakartosite darbo 4.1 poskyryje aprašytus bandymus virtualiosiose mašinose. Programai peržiūrėti jų nereikia. Bandymai su viešais rinkiniais aprašyti [vertinimo vadove](../docs/vertinimas.md).
+Jei norite tik pamatyti, kaip programa veikia, šių bandymų atlikti nereikia. Darbo 4.1 poskyryje aprašyta laboratorija. Viešiems rinkiniams skirtas [vertinimo vadovas](../docs/vertinimas.md).
 
-Reikia Linux kompiuterio su „libvirt“ ir bent 25 val. stebėjimui be atakų. Darbo 16–18 lentelių duomenys gauti be mašinos `linux-target`. Jei rezultatus lyginsite su jomis, šios mašinos nenaudokite.
+Stebėjimui skirkite 25 val. Darbo 16–18 lentelių bandymams parenkite Linux kolektorių su „libvirt“, `win10-lab` ir atakoms imituoti skirtą `kali`. Veiksmus su `linux-target` praleiskite.
 
 ## Mašinos
 
@@ -13,7 +13,7 @@ Reikia Linux kompiuterio su „libvirt“ ir bent 25 val. stebėjimui be atakų.
 | `linux-target` | Ubuntu, Debian arba RHEL | 2 GB | Atakuojamas serveris (`sshd`, „rsyslog“, `auditd`) |
 | `kali` | Kali Linux | 2 GB | Atakuojantis kompiuteris (`hydra`, `nmap`) |
 
-Virtualiosiose mašinose nustatykite lentelėje nurodytus kompiuterių vardus. Kaip parengti jų tinklą, sukurti Windows mašiną ir perkelti į ją failus, aprašyta faile [QUICKSTART.en.md](QUICKSTART.en.md). **Jo [1 dalies](QUICKSTART.en.md#1-host-network) `iptables` komandas pakartokite kaskart iš naujo paleidę pagrindinį kompiuterį**, nes kitaip mašinos gali neturėti interneto ryšio.
+Mašinas pavadinkite pagal lentelę. Tinklo ir Windows parengimas aprašytas [QUICKSTART.en.md](QUICKSTART.en.md). **Kaskart paleidę kolektorių iš naujo, pakartokite [1 dalies](QUICKSTART.en.md#1-host-network) `iptables` komandas**, kad mašinos turėtų interneto ryšį.
 
 ## 1. Kolektorius
 
@@ -21,7 +21,7 @@ Kolektoriaus komandas vykdykite pagrindiniame projekto kataloge.
 
 1. Jei sistema dar neįdiegta, [sukurkite `.env` failą](../docs/diegimas.md#demonstracinis-režimas).
 
-2. Sukurkite sertifikatus ir įjunkite syslog priėmimą per TLS. Jei prie kolektoriaus jau prijungta kompiuterių, komandoje `server` nurodykite ir adresą, kuriuo jie jungiasi.
+2. Sukurkite sertifikatus ir įjunkite syslog priėmimą per TLS. Jei kompiuteriai jau jungiasi kitu adresu, pridėkite jį komandos `server` gale, pvz., `tools/gen-certs.sh server 192.168.122.1 192.168.1.10`.
 
    ```bash
    tools/gen-certs.sh ca
@@ -37,11 +37,13 @@ Kolektoriaus komandas vykdykite pagrindiniame projekto kataloge.
    docker compose restart syslog-ng alloy-gateway
    ```
 
-4. Nukopijuokite failus į virtualiąsias mašinas.
+4. [Įjunkite kolektoriaus žurnalų siuntimą](../docs/diegimas.md#priežiūra) (16 ir 18 lentelės). Ubuntu sistemoje pirmiausia įvykdykite `sudo apt install syslog-ng`. **Scenarijus išsaugo `/etc/syslog-ng/syslog-ng.conf` kopiją ir pakeičia failą.** Įvykdykite `sudo bash setup-host-syslog-ng.sh`. Pabaigoje turi būti rodoma `[OK]`.
+
+5. Nukopijuokite failus į virtualiąsias mašinas.
 
    | Kolektoriuje | `win10-lab` | `linux-target` |
    |---|---|---|
-   | Katalogai `lab` ir `onboarding` | `C:\bakalauras-lab` | Vienas šalia kito |
+   | Katalogai `lab` ir `onboarding` | `C:\bakalauras-lab` | Abu į tą patį katalogą |
    | `certs/ca.crt` | `C:\bakalauras-lab\certs\ca.crt` | `/etc/ssl/certs/bakalauras-ca.crt` |
    | `certs/clients/win10-lab.crt` | `C:\bakalauras-lab\certs\client.crt` | – |
    | `certs/clients/win10-lab.key` | `C:\bakalauras-lab\certs\client.key` | – |
@@ -72,13 +74,13 @@ Windows komandas vykdykite kataloge `lab\windows` administratoriaus teisėmis, L
 
 4. Patikrinkite, ar skydelio puslapyje „Įrenginiai“ atsirado `win10-lab` ir `linux-target`. „Grafana“ puslapyje „Explore“ užklausos `{job="windows"}` ir `{job="syslog", host="linux-target"} |= "type="` turi rasti įrašų.
 
-5. Padarykite momentines mašinų kopijas.
+5. Padarykite momentines kopijas pradinei būsenai prieš bandymus atkurti.
 
 ## 3. Stebėjimas be atakų
 
-1. Įdiekite visus Windows naujinimus ir tolesnius pristabdykite, nes paleidus mašiną iš naujo stebėjimas nutrūktų.
+1. Atnaujinkite Windows ir pristabdykite naujinimus, kad stebėjimo nenutrauktų automatinis paleidimas iš naujo.
 
-2. Užsirašykite pradžios laiką (UTC) ir mašinų `win10-lab` bei `linux-target` konsolėse 25 val. imituokite įprastą veiklą ([patarimai](QUICKSTART.en.md#5-attack-free-window)).
+2. Užsirašykite pradžios laiką (UTC). Mašinos `win10-lab` konsolėje 25 val. imituokite įprastą veiklą ([patarimai](QUICKSTART.en.md#5-attack-free-window)). Antroji komanda skirta tik papildomam `linux-target` bandymui.
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File benign.ps1 -DurationSeconds 90000
@@ -88,11 +90,11 @@ Windows komandas vykdykite kataloge `lab\windows` administratoriaus teisėmis, L
    DURATION=90000 ./linux/benign.sh
    ```
 
-3. Iki pabaigos prie mašinų nesijunkite nuotoliniu būdu, nepaleiskite iš naujo konteinerių ir nevykdykite vertinimo komandų.
+3. Stebėdami nesijunkite nuotoliniu būdu, nepaleiskite konteinerių iš naujo ir nevykdykite vertinimo komandų. Užsirašykite stebėjimo pabaigos laiką (UTC).
 
 ## 4. Atakos
 
-1. Mašinoje `win10-lab` sudarykite testų planą, jį peržiūrėkite ir išsaugokite.
+1. Mašinoje `win10-lab` peržiūrėkite komandos sukurtą testų sąrašą `C:\lab-results\plan-<laikas>.json`. Parinkus `-PlanOnly`, testai nevykdomi. Atmetimo priežastis rasite faile `excluded-<laikas>.json`.
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File run-atomics.ps1 -OutDir C:\lab-results -ExcludeFile exclude-workgroup.txt -PlanOnly
@@ -108,32 +110,32 @@ Windows komandas vykdykite kataloge `lab\windows` administratoriaus teisėmis, L
 
 ## 5. Vertinimas
 
-Kolektoriuje komandas vykdykite po vieną.
+Kolektoriuje komandas vykdykite po vieną. Jei vertinate stebėjimą be atakų, praleiskite 2 ir 3 žingsnius.
 
-1. Sukurkite rezultatų katalogus. Jei `id -u` rodo ne 1000, `.env` faile nurodykite `EVAL_UID` ir `EVAL_GID`.
+1. Sukurkite rezultatų katalogus. Jei `id -u` rodo ne 1000, faile `.env` nurodykite `EVAL_UID` ir `EVAL_GID`. Katalogo vardą `raw-20261102-150351` galite palikti arba pakeisti čia ir 4 žingsnyje.
 
    ```bash
    RAW=eval-results/lab-win/raw-20261102-150351
    mkdir -p datasets $RAW
    ```
 
-2. Į katalogą `$RAW` nukopijuokite Windows katalogo `C:\lab-results` turinį ir Kali failą `ground_truth.jsonl`.
+2. Į `$RAW` nukopijuokite `C:\lab-results` turinį. **17 lentelei pakanka Windows duomenų.** Tik papildomiems bandymams pridėkite `ground_truth.jsonl` iš Kali katalogo `lab`.
 
-3. Sujunkite etaloninio žymėjimo failus (testų laiko žymas). Jei Kali atakų nebuvo, paskutinį failą praleiskite.
+3. Sujunkite etaloninio žymėjimo failus. Juose nurodytas kiekvieno testo laikas ir technika. **17 lentelei komandos gale praleiskite `$RAW/ground_truth.jsonl`.**
 
    ```bash
    python3 lab/collect_ground_truth.py $RAW/ground_truth.json $RAW/ground_truth-*.json $RAW/defender-*.json $RAW/ground_truth.jsonl
    ```
 
-4. Praėjus 30 min. po paskutinio testo, žurnalus perkelkite į vertinimo „Loki“. Rinkinio vardas kaskart turi būti naujas.
+4. Tik po atakų palaukite 30 min., nes perkeliami ir šio laikotarpio žurnalai. Perkeldami žurnalus į vertinimo „Loki“, kaskart keiskite rinkinio vardą.
 
    ```bash
    docker compose --profile eval run --rm -v "$PWD/lab:/lab:ro" --entrypoint python evaluator /lab/export_run.py --dataset lab-win --ground-truth /results/lab-win/raw-20261102-150351/ground_truth.json
    ```
 
-   Stebėjimo be atakų žurnalams vietoj `--ground-truth` nurodykite laiką: `--dataset lab-benign --start 2026-11-03T08:00:00Z --end 2026-11-04T09:00:00Z`.
+   Jei stebėjote be atakų, po `export_run.py` vietoj `--dataset lab-win` ir `--ground-truth` su failu rašykite `--dataset lab-benign --start 2026-11-03T08:00:00Z --end 2026-11-04T09:00:00Z`. Įrašykite savo stebėjimo pradžią ir pabaigą (UTC).
 
-5. Įvertinkite kiekvieną rinkinį. Jei projektą išskleidėte iš archyvo, pirmąją eilutę praleiskite.
+5. Nurodykite vertinamo rinkinio vardą. Jei naudojate archyvą, pirmąją eilutę praleiskite.
 
    ```bash
    export GIT_SHA=$(git describe --always --dirty)
@@ -142,9 +144,18 @@ Kolektoriuje komandas vykdykite po vieną.
    docker compose --profile eval run --rm evaluator report --dataset lab-win --run-id lab
    ```
 
-   Stebėjimo be atakų rinkinius įvertinkite ir su ML sluoksniu: prie `run` pridėkite `--ml`, o visose komandose nurodykite kitą `--run-id`.
+   Atakų rinkinį vertinkite kartą, be atakų – dukart. Antrąkart prie `run` pridėkite `--ml`. Visose antrojo vertinimo komandose pakeiskite `--run-id`, kad išliktų pirmieji rezultatai.
 
-Su darbu lyginkite failo `eval-results/lab-win/runs/lab/metrics.json` laukus `layers_windowed`, `alert_counts` ir `technique_recall`, nes ekrane rodomi ciklų, o ne 5 min. langų rodikliai. Vertinama taip:
+Su 17 lentelės stulpeliu „Papildytos taisyklės“ lyginkite failo `eval-results/lab-win/runs/lab/metrics.json` lauką `technique_recall`. Eilutę „Iš viso“ atitinka `rule_covered` reikšmės `hits` ir `tests`.
+
+Su 16 lentele lyginkite rinkinių be atakų failus `eval-results/<rinkinys>/runs/<run-id>/metrics.json`.
+
+| Duomenys | Laukas | Reikšmė |
+|---|---|---|
+| Pažymėti 5 min. langai (skliaustuose) | `layers_windowed` | `fp` |
+| Įspėjimų skaičius | `alert_counts` | `after_cooldown` |
+
+Tipai `log_volume_spike` ir `high_error_rate` priklauso statistiniam sluoksniui, `ml_anomaly` – mašininio mokymosi (ML), kiti – taisyklių. ML eilutei naudokite rezultatus su `--ml`.
 
 - Stebint be atakų, klaidingas yra kiekvienas įspėjimas.
 - Testas aptiktas, jei įspėjime nurodyta jo technika arba tos technikos potipis. Bendresnė technika neįskaitoma.
@@ -152,13 +163,29 @@ Su darbu lyginkite failo `eval-results/lab-win/runs/lab/metrics.json` laukus `la
 
 ## 6. Išteklių matavimas
 
-Pirmą kartą matuokite be prijungtų kompiuterių, antrą – kai `win10-lab` siunčia žurnalus. Bendra konteinerių atmintis neturi viršyti 2 GB.
+Sustabdykite `loki-eval`, kad neįskaičiuotumėte vertinimo paslaugos atminties. Kita vertinimo komanda ją vėl paleis.
 
 ```bash
 docker compose stop loki-eval
+```
+
+Išjunkite virtualiąsias mašinas. Kolektoriaus žurnalų siuntimą palikite įjungtą. Abu matavimai trunka po 30 min.
+
+```bash
 DURATION=1800 OUT=res-base.csv tools/measure_resources.sh
+```
+
+Tada įjunkite `win10-lab`. Kai mašina siųs žurnalus, pradėkite antrą matavimą.
+
+```bash
 DURATION=1800 OUT=res-sysmon-full.csv tools/measure_resources.sh
 ```
+
+Sudėkite parodytus konteinerių atminties vidurkius. Suma neturi viršyti 2 GB.
+
+Su 18 lentele lyginkite tik antrą matavimą. Naujesnės komponentų versijos, ypač „Grafana“, naudoja daugiau atminties.
+
+Jei vėliau vertinimo vadovo komanda `ingest` praneša `is already in use`, įvykdykite `docker rm -f loki-eval` ir pakartokite `ingest`. Bandymų duomenys išliks. **Kol reikia laboratorijos rezultatų, netrinkite katalogo `eval-results`.**
 
 ## Failai
 

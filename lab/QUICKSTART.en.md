@@ -80,7 +80,7 @@ Continue with [section 2 of README.md](README.md#2-virtualiosios-mašinos).
 | T1110.001, T1110.003 | `win_failed_logon_bruteforce`, `win_password_spray` | Security 4625, at least 5 failures or 5 users from one IP address in 5 min |
 | T1003.001, T1053.005, T1021.001, T1048 | – | No rule, so no alert is expected |
 
-- T1070.001 tests run as T1685.005, but the ground truth still says T1070.001.
+- Atomic Red Team moved the tests for clearing Windows event logs from T1070.001 to T1685.005. The detector and Table 17 of the thesis use the original ID, T1070.001. The ground truth file lists which tests ran and when. `run-atomics.ps1` automatically records T1070.001 in this file.
 - `win_autostart_registry` ignores only a few programs in protected folders, such as Edge and Defender. It does not cover Winlogon keys (T1547.004).
 - `kali/attacks.sh` attacks SSH on `linux-target`, not Windows logons.
 - If Defender deletes a technique's file (`T1059.001.yaml`), the technique appears in `excluded-*.json`.
@@ -109,11 +109,11 @@ After a detector restart, `log_volume_spike` stays silent for 1 h.
 
 ## 6. Short interactive session
 
-Record a short session if the long window had no real work.
+If no one used the VM during the long observation period, record a separate session. To match the session in Table 14 of the thesis, record 1 h 42 min in total. Aim for about 5 min of active use during that time, as in the original session.
 
 1. Write down the start time (UTC) before anyone touches the VM.
 2. In the VM console, browse, install a downloaded program, edit a document, lock and unlock the screen. Do not run `benign.ps1`.
-3. Write down the end time and export the session under a new dataset name.
+3. If you finish the tasks early, leave the VM running for the rest of the session. Write down the end time (UTC) and export the session under a new dataset name.
 
 During the session, do not connect remotely or run `evaluator`, which raises `log_volume_spike`.
 

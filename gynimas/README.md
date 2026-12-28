@@ -1,10 +1,10 @@
 # Demonstracijos vadovas
 
-Sistemos paleidimas, patikra ir testai aprašyti [pagrindiniame vadove](../README.md#paleidimas). Visas `docker compose` komandas vykdykite kataloge `gynimas`.
+Sistemos paleidimas, patikra ir testai aprašyti [pagrindiniame vadove](../README.md#paleidimas). Šio vadovo `docker compose` komandas vykdykite kataloge `gynimas`.
 
 ## Docker diegimas
 
-Jei „Docker Desktop“ jau yra „Start“ meniu (macOS – kataloge „Applications“), šį skyrių praleiskite.
+Jei „Docker Desktop“ jau yra „Start“ meniu (macOS – kataloge „Applications“), tęskite nuo [paleidimo](../README.md#paleidimas) 3 žingsnio.
 
 Asmeniniais ir mokymosi tikslais „Docker Desktop“ galima naudoti nemokamai, o valstybės finansuojamoms įstaigoms [reikia mokamos prenumeratos](https://docs.docker.com/subscription-billing/desktop-license/). Jei kompiuteris priklauso universitetui, pasitarkite su IT skyriumi arba naudokite [„Rancher Desktop“](#rancher-desktop). Jei programų diegti negalite, peržiūrėkite šio vadovo paveikslus ir darbo 5 priedą.
 
@@ -64,13 +64,15 @@ Windows 11 kompiuteryje vietoj „Docker Desktop“ tinka nemokama [„Rancher D
 
 ## Ką peržiūrėti
 
-Skliausteliuose nurodyti skydelio puslapių paveikslai darbo 5 priede. Paveikslai šviesūs, o skydelis iš pradžių tamsus. Mašininio mokymosi sluoksnis demonstracijoje išjungtas, kaip ir nuolatinės stebėsenos metu.
+Skliausteliuose nurodyti darbo 5 priedo paveikslų numeriai. Paveikslai šviesūs, o skydelis iš pradžių tamsus.
 
-1. **Apžvalga** (29 pav.). Po minutės viršuje turi būti rodoma „Sistema veikia“, o lentelėje „Naujausi įspėjimai“ – trys įspėjimai. Paleista demonstracija iš karto imituoja vieną ataką.
+Per matavimus mašininio mokymosi sluoksnis dažnai įspėdavo be reikalo (darbo 4.3 poskyris). Todėl jis išjungtas ir demonstracijoje, ir nuolat stebint įmonės kompiuterius.
+
+1. **Apžvalga** (29 pav.). Po minutės viršuje turi būti rodoma „Sistema veikia“, o lentelėje „Naujausi įspėjimai“ – trys įspėjimai. Demonstracija imituoja vieną ataką. Dėl slaptažodžių spėjimo rodomi du įspėjimai – „Bandymas įsilaužti per SSH“ ir „Nežinomi naudotojai bando jungtis“. Ugniasienei užblokavus daug jungčių, rodomas trečias įspėjimas „Padidėjęs blokuojamų jungčių kiekis“.
 
    ![Apžvalgos puslapis: rodikliai, žurnalų srauto grafikas ir naujausi įspėjimai](img/apzvalga.png)
 
-2. **Anomalijos** (30 ir 27 pav.). Lentelėje „Įspėjimų istorija“ spustelėkite „Bandymas įsilaužti per SSH“. Lange matysite paaiškinimą, rekomendaciją, ATT&CK techniką ir žurnalo eilutes, dėl kurių įspėjimas sukurtas. Eilučių laikas nurodytas pagal UTC.
+2. **Anomalijos** (30 ir 27 pav.). Lentelėje „Įspėjimų istorija“ spustelėkite „Bandymas įsilaužti per SSH“. Lange matysite paaiškinimą, rekomendaciją, ATT&CK techniką ir žurnalo eilutes, dėl kurių įspėjimas sukurtas. ATT&CK yra viešas atakų būdų (technikų) sąrašas. Kiekviena technika turi kodą. Eilučių laikas nurodytas pagal UTC.
 
    ![Įspėjimo langas: paaiškinimas, rekomendacija, techninė informacija ir žurnalo eilutės](img/ispejimas.png)
 
@@ -90,19 +92,27 @@ Skliausteliuose nurodyti skydelio puslapių paveikslai darbo 5 priede. Paveiksla
 
 ## Bandymas su savo įrašais
 
-Įvykdykite šią vienos eilutės komandą. Ji išsiunčia šešis įrašus apie nesėkmingus SSH prisijungimus prie serverio `mano-serveris`.
+Šis bandymas neprivalomas. Komanda siunčia šešis bandomuosius žurnalo įrašus apie nesėkmingus prisijungimus per SSH. Įrašuose nurodytas vardas `mano-serveris` išgalvotas. Tikro serverio nereikia.
+
+Jei norite patikrinti, ar sistema pastebės naują ataką, terminale įvykdykite šią komandą.
 
 ```sh
 docker compose exec dashboard python -c "import socket; s=socket.socket(type=socket.SOCK_DGRAM); [s.sendto(f'<86>Jan 10 10:00:00 mano-serveris sshd[77]: Failed password for root from 198.51.100.77 port {50000+i} ssh2'.encode(), ('syslog-ng', 514)) for i in range(6)]"
 ```
 
-Terminale ji nieko neparodo, bet maždaug po 10 s puslapyje „Anomalijos“ atsiranda įspėjimas „Bandymas įsilaužti per SSH“ su adresu 198.51.100.77. Pakartojus komandą, naujo įspėjimo 5 min. nebus (F8 reikalavimas).
+Terminale komanda nieko neparodo. Maždaug po 10 s puslapyje „Anomalijos“ atsiranda įspėjimas „Bandymas įsilaužti per SSH“ su adresu 198.51.100.77. Sistema įrenginius atpažįsta pagal gautus įrašus, todėl puslapyje „Įrenginiai“ kurį laiką matysite ir `mano-serveris`.
 
-Taisyklė įspėja, kai per 5 min. iš vieno adreso užfiksuojami bent 5 nesėkmingi bandymai prisijungti. Komandoje pakeiskite IP adresą ir vietoj `range(6)` įrašykite `range(4)`: įspėjimo neturi būti.
+Jei komandą iškart pakartosite, naujo įspėjimo nebus. Dėl to paties adreso ir serverio sistema tokį pat įspėjimą kartoja ne dažniau kaip kas 5 min. (F8 reikalavimas).
+
+Dabar patikrinkite, ar keturi bandymai sukels įspėjimą. Kad nereikėtų laukti penkių minučių, komandoje pakeiskite adresą `198.51.100.77` į `198.51.100.78`. Vietoj `range(6)` įrašykite `range(4)` ir įvykdykite pakeistą komandą.
+
+Naujo įspėjimo neturi būti. Taisyklė įspėja, kai per 5 min. iš vieno adreso užfiksuojami bent 5 nesėkmingi bandymai prisijungti.
 
 ## Reikalavimų patikra
 
-Reikalavimai suformuluoti darbo 5–7 lentelėse. Pirmiausia sukurkite stebėtojo paskyrą, tada veiksmus atlikite iš eilės.
+Ši patikra neprivaloma. Jei norite patikrinti dalį darbo 5–7 lentelėse nurodytų reikalavimų, atlikite toliau pateiktus veiksmus iš eilės.
+
+Stebėtojas yra naudotojas be administratoriaus teisių. Jo paskyros reikia tik F11 ir S3 patikrai. Ją sukurkite šia komanda.
 
 ```sh
 docker compose exec dashboard python -m app.manage_users add stebetojas --role viewer --password Perziura2026
@@ -112,12 +122,14 @@ Terminale turite matyti `Pridėta: stebetojas (viewer)`.
 
 | Reikalavimas | Ką daryti | Ką turite matyti |
 | --- | --- | --- |
-| F5, F10: aptikimas ir tiesioginiai atnaujinimai | Atverkite puslapį „Anomalijos“ ir terminale įvykdykite `docker compose restart dashboard`. Taip imituojama nauja ataka. | Maždaug po pusės minutės puslapyje savaime atsiranda nauji įspėjimai. |
-| F9, N7: dvi kalbos | Spustelėkite „EN“ ir atverkite bet kurį įspėjimą. Peržiūrėję uždarykite langą ir spustelėkite „LT“. | Paaiškinimas ir rekomendacija rodomi angliškai. Įrenginio puslapio skilties „Veiksmai“ aprašymai visada angliški, todėl darbe N7 įvertintas „Iš dalies“. |
-| F12: komponentų būklė | Įvykdykite `docker compose stop alloy`, o pamatę pokytį – `docker compose start alloy`. | Per minutę viršuje pasirodo „Sistemos sutrikimas“, o vėl paleidus – „Sistema veikia“. |
-| S1: duomenys tik prisijungus | Atverkite http://127.0.0.1:18080/api/alerts/recent. | Vietoj duomenų rodoma „Reikalingas sesijos žetonas“, net jei esate prisijungę prie skydelio. |
+| F5, F10: aptikimas ir tiesioginiai atnaujinimai | Atverkite puslapį „Anomalijos“ ir terminale įvykdykite `docker compose restart dashboard`. Komanda iš naujo paleidžia skydelį. Kaskart paleistas skydelis imituoja ataką. | Vietoj „Gyvai“ trumpam gali pasirodyti „Jungiamasi…“. Maždaug po pusės minutės nauji įspėjimai atsiranda savaime. |
+| F9, N7: dvi kalbos | Spustelėkite „EN“ ir atverkite bet kurį įspėjimą. Peržiūrėję uždarykite langą ir spustelėkite „LT“. | Paaiškinimas ir rekomendacija rodomi angliškai. Skilties „Veiksmai“ aprašymai įrenginio puslapyje lieka angliški ir pasirinkus lietuvių kalbą. |
+| F12: komponentų būklė | „Alloy“ perduoda žurnalų įrašus į saugyklą „Loki“. Įvykdykite `docker compose stop alloy`, o pamatę pokytį – `docker compose start alloy`. | Per minutę viršuje pasirodo „Sistemos sutrikimas“, o vėl paleidus – „Sistema veikia“. |
+| S1: duomenys tik prisijungus | Atverkite http://127.0.0.1:18080/api/alerts/recent. | Net prisijungus rodoma „Reikalingas sesijos žetonas“. Skydelis prie užklausos prideda sesijos žetoną (prisijungimo patvirtinimą). Atvėrus adresą tiesiai naršyklėje, žetonas nepridedamas. |
 | F11, S3: rolės | Atsijunkite, prisijunkite vardu `stebetojas` ir slaptažodžiu `Perziura2026`, tada atverkite puslapį „Pranešimai“. | „Reikalingos administratoriaus teisės“. |
 | S2: slaptažodžių spėjimas | Atsijunkite ir šešis kartus įveskite neteisingą slaptažodį. | „Per daug nesėkmingų bandymų“. Vėl prisijungti galėsite po 5 min. |
+
+Darbo 15 lentelėje N7 įvertintas „Iš dalies“ dėl dviejų priežasčių. Skilties „Veiksmai“ aprašymai rodomi tik angliškai, o žurnalus renkančio serverio pavadinimas „Šis serveris“ – tik lietuviškai. Demonstracijoje įrenginio „Šis serveris“ nėra.
 
 Kaip patikrinti kitus darbo teiginius, parašyta [vertinimo vadove](../docs/vertinimas.md#darbo-teiginių-patikra).
 
@@ -127,15 +139,15 @@ Teksto redaktoriumi (pvz., „Notepad“) atverkite kataloge `gynimas` esantį f
 
 | Tikslas | Ką pakeisti faile | Ką daryti po to |
 | --- | --- | --- |
-| Kiti prievadai | `18080` (skydelis) ir `13000` („Grafana“) | Pakartokite [paleidimo komandą](../README.md#paleidimas) ir naršyklėje nurodykite naują prievadą. |
-| Kitas slaptažodis | `DASHBOARD_ADMIN_PASSWORD` ir `GF_SECURITY_ADMIN_PASSWORD` reikšmes (naudokite tik raides ir skaitmenis) | Įvykdykite `docker compose down -v` ir pakartokite [paleidimo komandą](../README.md#paleidimas). |
+| Kiti prievadai | `18080` (skydelis) ir `13000` („Grafana“) | Pakartokite [paleidimo komandą](../README.md#paleidimas). Jei skydelio prievadą pakeitėte į `18081`, naršyklėje atverkite `http://127.0.0.1:18081`. |
+| Kitas slaptažodis | `DASHBOARD_ADMIN_PASSWORD` ir `GF_SECURITY_ADMIN_PASSWORD` reikšmes (naudokite tik raides ir skaitmenis) | **Demonstracijos duomenys bus ištrinti.** Įvykdykite `docker compose down -v` ir pakartokite [paleidimo komandą](../README.md#paleidimas). |
 
 ## Sustabdymas ir pašalinimas
 
 | Tikslas | Ką daryti |
 | --- | --- |
 | Sustabdyti sistemą, bet palikti duomenis | `docker compose down` |
-| Vėl paleisti sistemą, pvz., iš naujo įjungus kompiuterį | Pakartokite [paleidimo](../README.md#paleidimas) 3–5 žingsnius. |
+| Vėl paleisti sistemą | Pakartokite [paleidimo](../README.md#paleidimas) 3–5 žingsnius. Jei naudojate „Rancher Desktop“, paleiskite ją vietoj „Docker Desktop“. |
 | Ištrinti duomenis ir atsiųstus konteinerių atvaizdus | `docker compose --profile testai down -v --rmi all` |
 | Uždaryti „Docker Desktop“ | Dešiniuoju pelės klavišu spustelėkite banginio piktogramą prie laikrodžio (Windows – paspaudę „^“) ir pasirinkite „Quit Docker Desktop“. |
 | Pašalinti „Docker Desktop“ | Windows: pašalinkite kaip ir kitas programas. macOS: įvykdykite `/Applications/Docker.app/Contents/MacOS/uninstall` ir perkelkite „Docker“ į šiukšlinę. |
@@ -152,11 +164,12 @@ Dažniausios klaidos paaiškintos [pagrindiniame vadove](../README.md#jei-paleis
 | `WSL not installed`, `Virtual Machine Platform` | Atlikite skyriaus [„Windows“](#windows) 1–3 žingsnius. |
 | `WSL needs updating` | Administratoriaus terminale įvykdykite `wsl --update` ir iš naujo paleiskite „Docker Desktop“. |
 | `Docker VMM cannot use the hypervisor` | Spustelėkite „Use a different VMM“. |
-| `Docker wants to access`, `user declined directory sharing` | Į visus šešis klausimus atsakykite „Yes“. Jei atsakėte „No“, pakartokite [paleidimo komandą](../README.md#paleidimas). |
+| `Docker wants to access`, `user declined directory sharing` | „Docker Desktop“ gali užduoti šešis klausimus dėl prieigos prie išskleisto archyvo. Pasirinkite „Yes“ dėl `syslog-ng.conf`, `loki.yml`, `collector.alloy`, `patikra.py`, `provisioning` ir `dashboards`. Jei atsakėte „No“, pakartokite [paleidimo komandą](../README.md#paleidimas). |
 | `port is already allocated`, `ports are not available`, `address already in use` | Pasirinkite [kitus prievadus](#kiti-prievadai-ir-slaptažodis). |
 | `toomanyrequests` | Pasiekta „Docker Hub“ atsisiuntimų riba. Naudokite kitą tinklą arba pakartokite komandą po 6 valandų. |
 | `timeout`, `no such host`, `No matching distribution found` | Sutriko interneto ryšys. Pakartokite komandą. Jei nepadeda, išjunkite VPN arba naudokite kitą tinklą. |
 | `no space left on device` | Atlaisvinkite bent 10 GB ir pakartokite komandą. |
+| Linux kompiuteryje neatsiranda naujų įrašų ir įspėjimų | Jei diskas užpildytas bent 90 %, „Loki“ nepriima įrašų. Atlaisvinkite vietos, įvykdykite `docker compose down` ir pakartokite [paleidimo komandą](../README.md#paleidimas). Kad demonstracija vėl imituotų ataką, skydelis turi būti paleistas iš naujo. |
 | `is unhealthy`, `service "dashboard" is not running` | Pakartokite [paleidimo komandą](../README.md#paleidimas). Jei klaida kartojasi, priežastį parodys `docker compose logs --tail 50`. |
 | Prie konteinerių parašyta „Healthy“, bet puslapis neatsiveria | Adresas turi prasidėti `http://`, o ne `https://`. Jei įjungtas VPN, jį išjunkite. |
 | Puslapis rodomas netvarkingai | Naudokite naujausią „Chrome“, „Edge“, „Firefox“ arba „Safari“ versiją. |
