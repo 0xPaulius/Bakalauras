@@ -1,4 +1,4 @@
-# Demonstracija viename kompiuteryje. Paleidimas aprašytas šio katalogo faile README.md.
+# Demonstracija viename kompiuteryje. Paleidimas aprašytas pagrindinio katalogo faile README.md.
 name: bakalauras-demo
 
 # Per pirmąsias 10 minučių nesėkmingos patikros neskaičiuojamos, nes lėtesniame kompiuteryje pirmas
@@ -64,6 +64,8 @@ services:
     ports:
       - "127.0.0.1:${DEMO_UI_PORT:-18080}:8080"
     environment:
+      # Slaptažodis įsimenamas pirmą kartą paleidžiant. Pakeitus jį čia ir prie paslaugos „grafana“, prieš
+      # paleidžiant iš naujo reikia ištrinti duomenis: docker compose down -v
       DASHBOARD_ADMIN_USER: admin
       DASHBOARD_ADMIN_PASSWORD: Bakalauras-demo
       SYNTHETIC_TRAFFIC: "true"

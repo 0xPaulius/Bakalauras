@@ -11,7 +11,7 @@
 #   ./demo.sh coverage    ATT&CK aprėptis
 #   ./demo.sh roles       viewer rolė: skaito, bet negali paleisti atakos
 #
-# Prisijungia admin naudotoju iš .env (DASHBOARD_ADMIN_USER / DASHBOARD_ADMIN_PASSWORD).
+# Prisijungia .env faile nurodytu administratoriumi, o be .env – numatytuoju slaptažodžiu.
 set -euo pipefail
 cd "$(dirname "$0")"
 case "${1:-}" in
@@ -19,15 +19,15 @@ case "${1:-}" in
   *) sed -n '4,12s/^# *//p' demo.sh; exit ;;
 esac
 URL="${DASHBOARD_URL:-http://localhost:8080}"
-set -a; . ./.env; set +a
+if [ -f .env ]; then set -a; . ./.env; set +a; fi
 
 login() {
   jq -n --arg user "$1" --arg password "$2" '{username: $user, password: $password}' \
     | curl -sf -X POST "$URL/api/auth/login" -H 'Content-Type: application/json' -d @- | jq -r .token
 }
 api() { curl -s -H "Authorization: Bearer $TOKEN" "$@"; }
-TOKEN=$(login "${DASHBOARD_ADMIN_USER:-admin}" "${DASHBOARD_ADMIN_PASSWORD:?nustatykite .env}") \
-  || { echo "Nepavyko prisijungti prie $URL: patikrinkite, ar skydelis veikia ir ar .env slaptažodis galioja" >&2; exit 1; }
+TOKEN=$(login "${DASHBOARD_ADMIN_USER:-admin}" "${DASHBOARD_ADMIN_PASSWORD:-Bakalauras-demo}") \
+  || { echo "Nepavyko prisijungti prie $URL: patikrinkite, ar skydelis veikia ir ar slaptažodis galioja" >&2; exit 1; }
 
 case "$1" in
   health)

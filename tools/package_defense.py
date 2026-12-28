@@ -6,7 +6,8 @@
 
 Į archyvą patenka darbinės kopijos failai, kuriuos mato „Git“ (versijuojami ir nauji). Vietinius
 nustatymus, sertifikatus, duomenų rinkinius ir rezultatus atmeta .gitignore. Prie kiekvieno vadovo (.md)
-pridedama jo HTML kopija, nes ji dukart spustelėjus atsiveria naršyklėje.
+pridedama jo HTML kopija, nes ji dukart spustelėjus atsiveria naršyklėje. Dar pridedamas .env, kad
+„docker compose“ ir pagrindiniame archyvo kataloge paleistų demonstraciją, o ne visą sistemą.
 
     uv run tools/package_defense.py [archyvas.zip]
 """
@@ -24,6 +25,11 @@ NAME = "programos_kodas_Paulius_Turauskas"
 NOTES = ("CLAUDE.md", "docs/superpowers/", "tools/package_defense.py")  # autoriaus darbo užrašai ir šis įrankis
 # Papildoma apsauga: .env ir jo kopijos (.env.bak, .env.local), raktai, sertifikatai ir tomų kopijos.
 SECRETS = re.compile(r"(^|/)\.env(?!\.example$)|\.(env|key|pem|crt|tgz)$")
+
+DEMO_ENV = """# Su šiuo nustatymu „docker compose“ ir šiame kataloge paleidžia demonstraciją (gynimas/compose.yaml).
+# Slaptažodžių čia nėra. Visai sistemai failą pakeiskite .env.example kopija (žr. docs/diegimas.md).
+COMPOSE_FILE=gynimas/compose.yaml
+"""
 
 PAGE = """<!doctype html>
 <html lang="{lang}">
@@ -44,6 +50,7 @@ pre code {{ background: none; padding: 0; font-size: 1em; }}
 table {{ display: block; overflow-x: auto; border-collapse: collapse; margin: 1rem 0; }}
 th, td {{ border: 1px solid #d1d9e0; padding: .4rem .7rem; text-align: left; vertical-align: top; }}
 th {{ background: #f6f8fa; }}
+td code {{ white-space: nowrap; }}
 li {{ margin: .3rem 0; }}
 img {{ box-sizing: border-box; max-width: 100%; border: 1px solid #d1d9e0; }}
 </style>
@@ -90,6 +97,7 @@ def main() -> None:
             if name.endswith(".md"):
                 page = ZipInfo.from_file(ROOT / name, f"{NAME}/{name.removesuffix('.md')}.html")
                 output.writestr(page, to_html(name), compress_type=ZIP_DEFLATED)
+        output.writestr(f"{NAME}/.env", DEMO_ENV, compress_type=ZIP_DEFLATED)
     tmp.replace(archive)
     print(f"{archive}\nFailų: {len(names)} (be HTML kopijų). Dar neversijuojami:", *(sorted(new.intersection(names)) or ["nėra"]), sep="\n  ")
 

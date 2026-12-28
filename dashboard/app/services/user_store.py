@@ -20,6 +20,7 @@ from app.services.json_file import write_json
 logger = logging.getLogger(__name__)
 
 ROLES = ("admin", "viewer")
+DEFAULT_PASSWORD = "Bakalauras-demo"  # viešai žinoma docker-compose.yml ir .env.example reikšmė
 # scrypt parametrai: N=2**15 (32 MiB vienai maišai); kai p=1, OWASP siūlo N=2**17 (128 MiB).
 # Testuose N mažinamas aplinkos kintamuoju SCRYPT_N.
 _SCRYPT_N = int(os.getenv("SCRYPT_N", str(2 ** 15)))
@@ -80,8 +81,9 @@ class UserStore:
         if not password:
             raise RuntimeError("Nenustatytas DASHBOARD_ADMIN_PASSWORD: be jo negalima sukurti pirmojo "
                                "administratoriaus")
-        if password == "CHANGE_ME":
-            logger.warning("DASHBOARD_ADMIN_PASSWORD yra pavyzdinė reikšmė CHANGE_ME, pakeiskite slaptažodį")
+        if password == DEFAULT_PASSWORD:
+            logger.warning("Galioja numatytasis administratoriaus slaptažodis. Jei skydelis pasiekiamas "
+                           "iš tinklo, slaptažodį pakeiskite")
         self.set_user(os.getenv("DASHBOARD_ADMIN_USER", "admin"), password, "admin")
 
     def set_user(self, username: str, password: str, role: str = "viewer") -> None:

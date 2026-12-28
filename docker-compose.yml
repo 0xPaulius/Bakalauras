@@ -105,7 +105,9 @@ services:
       - "3000:3000"
     environment:
       - GF_SECURITY_ADMIN_USER=admin
-      - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD:?sukurkite failą .env pagal docs/diegimas.md. Demonstracija paleidžiama kataloge gynimas}
+      # Be .env failo galioja viešai žinomas demonstracijos slaptažodis, todėl jis tinka tik bandymui.
+      # Gamybiniam režimui atsitiktinius slaptažodžius sugeneruoja setup-collector.sh.
+      - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD:-Bakalauras-demo}
       - GF_USERS_ALLOW_SIGN_UP=false
       # Paleidžiama Grafana nesisiunčia papildinių iš interneto ir neįkelia nenaudojamų duomenų šaltinių,
       # todėl naudoja mažiau atminties. prometheus paliktas: be jo į žurnalą rašomos migravimo klaidos.
@@ -173,7 +175,7 @@ services:
       - HOST_INFO_DIR=/host
       # Iš DASHBOARD_ADMIN_* reikšmių sukuriamas pirmasis administratorius, jei naudotojų dar nėra.
       - DASHBOARD_ADMIN_USER=${DASHBOARD_ADMIN_USER:-admin}
-      - DASHBOARD_ADMIN_PASSWORD=${DASHBOARD_ADMIN_PASSWORD:?sukurkite failą .env pagal docs/diegimas.md. Demonstracija paleidžiama kataloge gynimas}
+      - DASHBOARD_ADMIN_PASSWORD=${DASHBOARD_ADMIN_PASSWORD:-Bakalauras-demo}
       - DASHBOARD_SECRET_KEY=${DASHBOARD_SECRET_KEY:-}
     volumes:
       - anomaly-data:/data:ro

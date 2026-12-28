@@ -12,6 +12,7 @@ services:
   # administratoriaus kompiuteryje certs/ca.crt įdiegtas kaip patikimas CA sertifikatas.
   dashboard:
     environment:
+      - DASHBOARD_ADMIN_PASSWORD=${DASHBOARD_ADMIN_PASSWORD:?paleiskite ./setup-collector.sh}   # be numatytojo
       - DASHBOARD_API_DOCS=false
       - SYNTHETIC_TRAFFIC=false
       - SEED_DEFAULT_DEVICES=0
@@ -27,6 +28,7 @@ services:
     volumes:
       - ./certs/server:/certs:ro
     environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD:?paleiskite ./setup-collector.sh}
       - GF_SERVER_PROTOCOL=https
       - GF_SERVER_CERT_FILE=/certs/collector.crt
       - GF_SERVER_CERT_KEY=/certs/collector.key
