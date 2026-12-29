@@ -38,8 +38,8 @@ Ubuntu sistemoje atlikite šiuos veiksmus:
 2. **Programą atsisiųskite tiesiai į kolektorių ir išskleiskite jame**, nes Windows kompiuteryje išskleisti scenarijai nepasileidžia.
 
    ```bash
-   curl -fLo bakalauras.zip https://github.com/0xPaulius/bakalauras/archive/refs/heads/recenzentui.zip
-   unzip bakalauras.zip && cd Bakalauras-recenzentui
+   curl -fLo bakalauras.zip https://github.com/0xPaulius/bakalauras/archive/refs/heads/demo.zip
+   unzip bakalauras.zip && cd Bakalauras-demo
    ```
 
 ### Linux virtualioji mašina

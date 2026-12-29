@@ -12,7 +12,7 @@ Jei laiko mažai, peržiūrėkite [demonstracijos vadovo paveikslus](gynimas/REA
 
 ## Paleidimas
 
-Pirmiausia atsisiųskite [programos archyvą](https://github.com/0xPaulius/bakalauras/archive/refs/heads/recenzentui.zip). Šio „GitHub“ puslapio neuždarykite, nes vadovus patogiausia skaityti jame.
+Pirmiausia atsisiųskite [programos archyvą](https://github.com/0xPaulius/bakalauras/archive/refs/heads/demo.zip). Šio „GitHub“ puslapio neuždarykite, nes vadovus patogiausia skaityti jame.
 
 1. **Išskleiskite visą archyvą.**
    - Windows: dešiniuoju pelės klavišu spustelėkite archyvą, pasirinkite „Extract All...“ (liet. „Išskleisti visus...“) ir nurodykite katalogą `C:\bakalauras`.
@@ -24,10 +24,10 @@ Pirmiausia atsisiųskite [programos archyvą](https://github.com/0xPaulius/bakal
 
    Linux kompiuteryje programų meniu suraskite terminalą. Atverkite jį ir įvykdykite `sudo systemctl start docker`.
 
-4. **Atverkite terminalą kataloge `gynimas`.** Šį katalogą rasite išskleistame kataloge `Bakalauras-recenzentui`.
+4. **Atverkite terminalą kataloge `gynimas`.** Šį katalogą rasite išskleistame kataloge `Bakalauras-demo`.
    - Windows: atverkite katalogą `gynimas`, dešiniuoju pelės klavišu spustelėkite tuščią vietą ir pasirinkite „Open in Terminal“ (liet. „Atidaryti naudojant terminalą“). Jei tokio punkto nėra, lango adreso juostoje įrašykite `powershell` ir paspauskite „Enter“.
    - macOS: „Finder“ lange atverkite katalogą `gynimas`. Kelio juostoje lango apačioje (ji įjungiama meniu „View“, „Show Path Bar“) dešiniuoju pelės klavišu spustelėkite „gynimas“ ir pasirinkite „Open in Terminal“.
-   - Linux kompiuteryje tame pačiame terminale įvykdykite `cd ~/Bakalauras-recenzentui/gynimas`.
+   - Linux kompiuteryje tame pačiame terminale įvykdykite `cd ~/Bakalauras-demo/gynimas`.
 
    Terminalo eilutėje turite matyti katalogo pavadinimą `gynimas`.
 
