@@ -4,7 +4,7 @@ Centralized log analysis and anomaly detection for small organizations (bachelor
 
 Branches:
 - `main` is the system for real use. It shows only received logs: never add generated traffic or demo devices (`test_system_does_not_generate_logs` checks this).
-- `recenzentui` holds the version described in the thesis and a local demo with simulated devices (`gynimas/`). Do not merge `main` into it: that would delete the demo.
+- `demo` holds the version described in the thesis and a local demo with simulated devices (`gynimas/`). Do not merge `main` into it: that would delete the demo.
 
 ## Stack
 Network devices and Linux PCs send syslog to syslog-ng 4.13, which writes files. Grafana Alloy 1.23 reads the files into Loki 3.7. Windows PCs run an Alloy agent that pushes to `alloy-gateway` over mTLS. Grafana 13.4, the Python 3.15 detector and the FastAPI dashboard read Loki. Everything runs in Docker Compose on a Linux host.

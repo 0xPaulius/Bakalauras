@@ -2,7 +2,7 @@
 
 Sistema į vieną kompiuterį (kolektorių) surenka kompiuterių, serverių ir tinklo įrenginių žurnalus, ieško juose atakų požymių ir rodo įspėjimus valdymo skydelyje.
 
-> Bakalauro darbo recenzentams skirta šaka [`recenzentui`](https://github.com/0xPaulius/bakalauras/tree/recenzentui). Joje yra darbe aprašyta programos versija ir demonstracija su imituojamais įrenginiais, kuriai pakanka vieno kompiuterio.
+> Bakalauro darbo recenzentams skirta šaka [`demo`](https://github.com/0xPaulius/bakalauras/tree/demo). Joje yra darbe aprašyta programos versija ir demonstracija su imituojamais įrenginiais, kuriai pakanka vieno kompiuterio.
 
 ## Galimybės
 

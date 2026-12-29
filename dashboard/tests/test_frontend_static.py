@@ -291,7 +291,7 @@ def test_detector_detail_keys_have_translations():
 
 
 def test_system_does_not_generate_logs():
-    # Sistema skirta naudoti: rodomi tik gauti žurnalai. Demonstracija su imituojamais įrenginiais yra šakoje „recenzentui“.
+    # Sistema skirta naudoti: rodomi tik gauti žurnalai. Demonstracija su imituojamais įrenginiais yra šakoje „demo“.
     root = APP.parents[1]
     settings = [root / name for name in ("docker-compose.yml", "docker-compose.prod.yml", ".env.example", "setup-collector.sh")]
     for path in [*UI_SOURCES, *APP.rglob("*.py"), *settings]:
