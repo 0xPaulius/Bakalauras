@@ -17,7 +17,7 @@ Sistema į vieną kompiuterį (kolektorių) surenka kompiuterių, serverių ir t
 2. [Įdiekite sistemą](docs/diegimas.md#gamybinis-režimas). Diegimo scenarijus sukuria slaptažodžius, sertifikatus ir kompiuterių diegimo paketus.
 3. Prijunkite [kompiuterius](docs/diegimas.md#kompiuterių-prijungimas), [tinklo įrenginius ir serverius](docs/diegimas.md#tinklo-įrenginiai-ir-serveriai).
 
-Paskyros, atsarginė kopija, atnaujinimas ir sertifikatai aprašyti to paties vadovo skyriuje [„Priežiūra“](docs/diegimas.md#priežiūra).
+Paskyros, atsarginė kopija, atnaujinimas ir sertifikatai aprašyti [diegimo vadovo](docs/diegimas.md) skyriuje [„Priežiūra“](docs/diegimas.md#priežiūra).
 
 ## Sandara
 

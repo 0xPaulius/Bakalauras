@@ -103,7 +103,7 @@ Kad grįžtumėte į bandomąjį režimą, iš `.env` ištrinkite eilutes `COMPO
 
 ## Tinklo įrenginiai ir serveriai
 
-Syslog pranešimai priimami per 514 prievadą (UDP ir TCP). Jie nešifruojami, o siuntėjo tapatybė netikrinama, todėl siųskite juos tik vidiniu tinklu.
+Syslog pranešimai priimami per 514 prievadą (UDP ir TCP). Jie nešifruojami, o siuntėjo tapatybė netikrinama, todėl siųskite juos tik vidiniu tinklu. Jei įrenginys pranešimuose nenurodo savo vardo, puslapyje „Įrenginiai“ jo nėra, bet jo žurnalai saugomi ir tikrinami.
 
 **Linux serveris su „rsyslog“.** [Diegimo paketui](#linux) reikia interneto ryšio ir `apt` arba `dnf`. Bandomuoju režimu kolektorius paketo nesukuria.
 
@@ -129,6 +129,8 @@ Jei pirmoji komanda baigiasi klaida `expected end of command` (taip yra 7.12 ver
 ## Kompiuterių prijungimas
 
 Gamybiniu režimu diegimo paketai sukuriami kolektoriaus kataloge `certs/bundles/`. Prijungtas kompiuteris po kelių minučių atsiranda skydelio puslapyje „Įrenginiai“.
+
+Jei kompiuterio žurnalų negaunama 5 min., jis laikomas neaktyviu ir matomas tik įjungus „Rodyti neaktyvius“. Po valandos be žurnalų jis iš šio puslapio dingsta, o vėl juos siųsdamas atsiranda pats. Jo įspėjimai lieka istorijoje. Apie nutilusį kompiuterį sistema atskirai neįspėja, todėl retkarčiais patikrinkite, ar puslapyje matomi visi veikiantys kompiuteriai.
 
 ### Windows
 
@@ -227,6 +229,12 @@ docker compose start
    cp config/syslog-ng/conf.d/tls.conf.example config/syslog-ng/conf.d/tls.conf
    docker compose up -d --build --force-recreate
    ```
+
+Jei ankstesnėje versijoje veikė demonstraciniai įrenginiai, istorijoje gali likti imituotų atakų įspėjimų. Ši komanda ištrina visą įspėjimų istoriją, kartu ir tikrus įspėjimus.
+
+```bash
+docker compose exec anomaly-detector rm -f /data/anomaly_history.json
+```
 
 ### Sertifikatai
 

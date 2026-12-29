@@ -2,7 +2,7 @@
 
 Vadovas skirtas bakalauro darbo matavimams su viešais įvykių žurnalų rinkiniais OTRF ir AIT-LDS pakartoti. Sistemai naudoti jų nereikia. Matavimai su OTRF trunka 5–25 min., o su AIT-LDS – nuo 20 min. iki kelių valandų.
 
-Darbo 16–18 lentelių rezultatams reikia virtualiųjų mašinų ir daugiau nei paros. Šie bandymai aprašyti [laboratorijos vadove](../lab/README.md).
+Darbo 16–18 lentelėse pateikti laboratorijos bandymų rezultatai. Šiems bandymams pakartoti reikia virtualiųjų mašinų ir daugiau nei paros. Jie aprašyti [laboratorijos vadove](../lab/README.md).
 
 ## Kaip vyksta matavimas
 
@@ -16,9 +16,12 @@ Detektorių sudaro trys sluoksniai:
 
 ## Pasirengimas
 
-Reikia [„Docker“](https://docs.docker.com/get-started/get-docker/), interneto ryšio, 3,5 GB laisvos atminties (RAM) ir 5 GB laisvos vietos diske.
+Reikia „Docker“, programos kopijos, interneto ryšio, 3,5 GB laisvos atminties (RAM) ir 5 GB laisvos vietos diske.
 
-Komandas vykdykite pagrindiniame projekto kataloge po vieną. Palaukite, kol terminale vėl pasirodys eilutė su katalogo pavadinimu. **Komandos nenutraukite, net jei ji ilgai nieko nerodo.** Pasirengimo ir išvalymo komandos turi baigtis be klaidų. Matavimo komandos dar turi parodyti nurodytus užrašus.
+- **Ubuntu.** Atlikite [diegimo vadovo](diegimas.md#pasirengimas) 1 ir 2 pasirengimo žingsnius.
+- **Kitos sistemos.** Įdiekite ir paleiskite [„Docker“](https://docs.docker.com/get-started/get-docker/). Linux kompiuteryje dar įvykdykite `sudo usermod -aG docker "$USER"`, atsijunkite ir vėl prisijunkite. Tada atsisiųskite ir išskleiskite [programos archyvą](https://github.com/0xPaulius/bakalauras/archive/refs/heads/main.zip).
+
+Komandas vykdykite po vieną pagrindiniame projekto kataloge, kuriame yra failas `docker-compose.yml`. Palaukite, kol terminale vėl pasirodys eilutė su katalogo pavadinimu. **Komandos nenutraukite, net jei ji ilgai nieko nerodo.** Pasirengimo ir išvalymo komandos turi baigtis be klaidų. Matavimo komandos dar turi parodyti nurodytus užrašus.
 
 Sukurkite katalogus rinkiniams ir rezultatams.
 
@@ -124,7 +127,7 @@ Su lentele lyginkite skaičius, kuriuos ekrane parodė komanda `score`. Sluoksni
 
 Jei komandos `score` eilutėje beveik vien nuliai, o lentelėje tokios eilutės nėra, tas sluoksnis neskirtas rinkinio atakoms aptikti.
 
-Lentelėje pateikti bakalauro darbo rezultatai (darbo 52 puslapis).
+Lentelėje pateikti bakalauro darbo rezultatai (darbo 52 puslapis). Paskutinių dviejų eilučių `FP` reikšmės darbe nurodytos tik procentais.
 
 OTRF rinkinyje visi langai be atakos yra tušti. Todėl reikšmė „0 iš 499“ neparodo, kaip dažnai taisyklės įspėja be reikalo. Šį dažnį rasite darbo 16 lentelėje.
 
@@ -133,6 +136,7 @@ OTRF rinkinyje visi langai be atakos yra tušti. Todėl reikšmė „0 iš 499�
 | Kas nutiko | Ką daryti |
 | --- | --- |
 | Pranešime minimas failas `docker-compose.yml` | Terminalas atvertas kitame kataloge. Pereikite į pagrindinį projekto katalogą. |
+| `permission denied` (Linux) | Įvykdykite `sudo usermod -aG docker "$USER"`, atsijunkite ir vėl prisijunkite. |
 | `PermissionError` (Linux) | Įvykdykite `echo "EVAL_UID=$(id -u)" >> .env` ir `echo "EVAL_GID=$(id -g)" >> .env`. Jei nepavyko `ingest`, [išvalykite duomenis](#išvalymas). Pakartokite nepavykusią komandą. |
 | `OSError: [Errno 22]` (Windows) | Antivirusinė programa užblokavo rinkinio failą, nes jame įrašytos atakų komandos. Atnaujinkite antivirusinę programą ir pakartokite nepavykusią komandą. |
 | `504 Server Error` | Rinkinio svetainė neatsako. Komandą pakartokite vėliau. |

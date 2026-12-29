@@ -69,7 +69,7 @@ The runtime images contain no pytest, so use local environments. Node.js is need
 - Counts come from Loki metric queries. Rules that read lines filter by event ID or record type in LogQL, because a response over the 5000-line cap is an arbitrary subset.
 - Log lines are attacker-controlled. Keep every pattern anchored or bounded and time a new one on a hostile 64 KB line. The SSH rules take the address only from the end of the sshd line, because the user name before it may contain anything.
 - Cooldown key: `type:ip:host:details.key`. Per-event rules put the event identity into `details.key`, so different events on one host are not muted.
-- The detector only writes `/data/anomaly_history.json` (atomically) and the heartbeat `/data/detector.alive`. The dashboard reads them and is the only sender of notifications. A notification can repeat after an interrupted batch.
+- The detector sends nothing itself. For the dashboard it writes `/data/anomaly_history.json` (atomically), `/data/attack_catalog.json` (at start) and the heartbeat `/data/detector.alive`. The dashboard reads them and is the only sender of notifications. A notification can repeat after an interrupted batch.
 - `alloy-gateway` accepts only the client certificates listed in `certs/server/clients.pem` and reads the list at start. Containers see `certs/server/`, never the CA key.
 - Linux PCs need no agent: `onboarding/linux/setup.sh` sets up rsyslog and the auditd syslog plugin over TLS, so their records arrive as `job="syslog"`.
 - The device map consists of this server and the hosts found in Loki `host` labels during the last hour. Bare IP addresses are left out. A device is active when it sent logs in the last 5 minutes. The real host name of this server is not shown.
