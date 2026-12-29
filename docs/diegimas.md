@@ -1,25 +1,26 @@
 # Diegimas ir priežiūra
 
-Vadovas skirtas įmonės administratoriui (darbo 4 priedas). Jei norite tik pamatyti, kaip programa veikia, pakanka [vietinės demonstracijos](../gynimas/README.md).
+Vadovas skirtas įmonės administratoriui.
 
 Pirmiausia įdiekite sistemą žurnalus renkančiame kompiuteryje (kolektoriuje). Tada prie kolektoriaus prijunkite kompiuterius ir tinklo įrenginius. Įspėjimus stebėkite valdymo skydelyje.
 
-Išskleidę archyvą, kolektoriaus komandas vykdykite pagrindiniame projekto kataloge. Prijungiamo kompiuterio, serverio ar maršrutizatoriaus komandas vykdykite pačiame įrenginyje. Vietoj `192.168.1.10` visur rašykite kolektoriaus IP adresą.
+Kolektoriaus komandas vykdykite pagrindiniame projekto kataloge. Prijungiamo kompiuterio, serverio ar maršrutizatoriaus komandas vykdykite pačiame įrenginyje. Vietoj `192.168.1.10` visur rašykite kolektoriaus IP adresą.
 
 ## Režimo pasirinkimas
 
-| | Gamybinis režimas | Demonstracinis režimas |
+| | Gamybinis režimas | Bandomasis režimas |
 | --- | --- | --- |
-| Paskirtis | Įmonės tinklui stebėti | Sistemai išbandyti tinkle su imituojamais įrenginiais |
+| Paskirtis | Įmonės tinklui stebėti | Sistemai išbandyti |
 | Valdymo skydelis | `https://192.168.1.10:8080` | `http://192.168.1.10:8080` |
 | „Grafana“ | `https://192.168.1.10:3000` | `http://192.168.1.10:3000` |
 | Naudotojo `admin` slaptažodis | Sugeneruojamas diegiant | `Bakalauras-demo`, kol jo nepakeisite |
+| Žurnalai tikrinami | Kas 60 s | Kas 5 s |
 
 ## Pasirengimas
 
 Kolektorius veikia tik Linux sistemoje. Jei turite tik Windows arba macOS kompiuterį, pirmiausia sukurkite [virtualiąją mašiną](#linux-virtualioji-mašina). Kolektoriui reikia:
 
-- „Docker Engine“, „Docker Compose“ (2.24 ar naujesnės versijos), `openssl`, `curl` ir `python3`;
+- „Docker Engine“, „Docker Compose“ (2.24 ar naujesnės versijos), `git`, `openssl`, `curl` ir `python3`;
 - 2 procesoriaus branduolių (rekomenduojama 4), 4 GB atminties ir bent 20 GB disko, nes žurnalai saugomi 30 dienų;
 - nekintamo IP adreso (rezervuokite jį maršrutizatoriuje);
 - interneto ryšio diegimo metu.
@@ -31,14 +32,14 @@ Ubuntu sistemoje atlikite šiuos veiksmus:
 1. **Įdiekite „Docker“, tada atsijunkite ir vėl prisijunkite.**
 
    ```bash
-   sudo apt update && sudo apt install -y docker.io docker-compose-v2 docker-buildx curl unzip
+   sudo apt update && sudo apt install -y docker.io docker-compose-v2 docker-buildx curl git
    sudo usermod -aG docker "$USER"
    ```
 
-2. **Archyvą nukopijuokite į kolektorių ir išskleiskite jame**, nes Windows kompiuteryje išskleisti scenarijai nepasileidžia. Iš kito kompiuterio jį nukopijuosite komanda `scp programos_kodas_Paulius_Turauskas.zip <naudotojas>@192.168.1.10:`.
+2. **Atsisiųskite programą.**
 
    ```bash
-   unzip programos_kodas_Paulius_Turauskas.zip && cd programos_kodas_Paulius_Turauskas
+   git clone https://github.com/0xPaulius/bakalauras.git && cd bakalauras
    ```
 
 ### Linux virtualioji mašina
@@ -78,13 +79,13 @@ Jei keičiate kolektorių, senajame [sukurkite atsarginę kopiją](#atsarginė-k
    - 8080 (valdymo skydelis) ir 3000 („Grafana“) – tik administratorių kompiuteriams.
    - Jei galima, vienam IP adresui leiskite iki 10 syslog jungčių. Kiekvienas syslog TCP prievadas (514, 1514 ir 6514) vienu metu priima iki 100 jungčių. Užėmus visas jungtis, kiti įrenginiai prisijungti negali.
 
-Jei sistema anksčiau veikė demonstraciniu režimu, joje lieka jūsų nustatyti slaptažodžiai ir demonstraciniai įrenginiai. Įrenginius pašalinkite puslapyje „Įrenginiai“, įjungę „Rodyti neaktyvius“.
+Jei sistema anksčiau veikė bandomuoju režimu, joje lieka jūsų nustatyti slaptažodžiai.
 
-Kad grįžtumėte į demonstracinį režimą, iš `.env` ištrinkite eilutes `COMPOSE_FILE` ir `COMPOSE_PROFILES`, tada įvykdykite `docker compose --profile anomaly up -d`.
+Kad grįžtumėte į bandomąjį režimą, iš `.env` ištrinkite eilutes `COMPOSE_FILE` ir `COMPOSE_PROFILES`, tada įvykdykite `docker compose --profile anomaly up -d`.
 
-## Demonstracinis režimas
+## Bandomasis režimas
 
-1. **Parenkite sistemą bandymui tinkle.** Archyvo `.env` skirtas vietinei demonstracijai. Komanda perrašo `.env` visos sistemos nustatymais iš šablono `.env.example`. Vietinė demonstracija iš katalogo `gynimas` veiks toliau.
+1. **Sukurkite nustatymų failą.**
 
    ```bash
    cp .env.example .env
@@ -92,23 +93,19 @@ Kad grįžtumėte į demonstracinį režimą, iš `.env` ištrinkite eilutes `CO
 
 2. **Faile `.env` pakeiskite abi `Bakalauras-demo` reikšmes (naudokite tik raides ir skaitmenis).** Šis slaptažodis viešai žinomas, o skydelis ir „Grafana“ pasiekiami iš tinklo.
 
-3. **Sukurkite sertifikatus ir paleiskite sistemą.**
+3. **Paleiskite sistemą.**
 
    ```bash
-   tools/gen-certs.sh ca
-   tools/gen-certs.sh server 192.168.1.10
    docker compose --profile anomaly up -d
    ```
 
-4. **Atverkite valdymo skydelį.** Pirmieji duomenys pasirodo maždaug per 30 s.
-
-5. **Imituokite ataką komanda `./demo.sh attack full`** (reikia `curl` ir `jq`). Įspėjimas pasirodo per 10–15 s.
+4. **Atverkite valdymo skydelį ir prijunkite [tinklo įrenginį arba serverį](#tinklo-įrenginiai-ir-serveriai).** Jo žurnalai skydelyje pasirodo maždaug per 30 s.
 
 ## Tinklo įrenginiai ir serveriai
 
 Syslog pranešimai priimami per 514 prievadą (UDP ir TCP). Jie nešifruojami, o siuntėjo tapatybė netikrinama, todėl siųskite juos tik vidiniu tinklu.
 
-**Linux serveris su „rsyslog“.** [Diegimo paketui](#linux) reikia interneto ryšio ir `apt` arba `dnf`. Demonstraciniu režimu kolektorius paketo nesukuria.
+**Linux serveris su „rsyslog“.** [Diegimo paketui](#linux) reikia interneto ryšio ir `apt` arba `dnf`. Bandomuoju režimu kolektorius paketo nesukuria.
 
 Jei paketas netinka, į `/etc/rsyslog.conf` įrašykite vieną eilutę ir įvykdykite `sudo systemctl restart rsyslog`. Rinkitės TCP, nes siuntėjas nesužino apie dingusius UDP pranešimus.
 
@@ -223,13 +220,12 @@ docker compose start
 
 1. **Padarykite [atsarginę kopiją](#atsarginė-kopija).** Naujesnė „Grafana“ gali negrįžtamai pakeisti duomenų bazę, o ankstesnę versiją atkursite tik iš kopijos.
 
-2. **Naują programos versiją išskleiskite į kitą katalogą ir nukopijuokite į jį ankstesnį `.env` failą bei `certs/` katalogą.**
-
-3. **Naujajame kataloge įvykdykite šias komandas.** Pirmoji sukuria failą `tls.conf`, kuris įjungia šifruotų syslog pranešimų priėmimą iš Linux ir macOS kompiuterių per 6514 prievadą. Diegiant sistemą šį failą sukuria `setup-collector.sh`. Antroji komanda paleidžia atnaujintą sistemą. Įsitikinę, kad sistema veikia, senąjį katalogą ištrinkite.
+2. **Atsisiųskite naują versiją ir paleiskite sistemą iš naujo.** Failas `.env` ir katalogas `certs/` išlieka. Antroji komanda atnaujina šifruoto syslog priėmimo (6514 prievado) nustatymus.
 
    ```bash
+   git pull
    cp config/syslog-ng/conf.d/tls.conf.example config/syslog-ng/conf.d/tls.conf
-   docker compose up -d --build
+   docker compose up -d --build --force-recreate
    ```
 
 ### Sertifikatai

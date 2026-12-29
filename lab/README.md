@@ -1,6 +1,6 @@
 # Laboratorijos bandymai
 
-Jei norite tik pamatyti, kaip programa veikia, šių bandymų atlikti nereikia. Darbo 4.1 poskyryje aprašyta laboratorija. Viešiems rinkiniams skirtas [vertinimo vadovas](../docs/vertinimas.md).
+Vadovas skirtas bakalauro darbo 4.1 poskyryje aprašytiems bandymams pakartoti. Sistemai naudoti jų nereikia. Viešiems rinkiniams skirtas [vertinimo vadovas](../docs/vertinimas.md).
 
 Stebėjimui skirkite 25 val. Darbo 16–18 lentelių bandymams parenkite Linux kolektorių su „libvirt“, `win10-lab` ir atakoms imituoti skirtą `kali`. Veiksmus su `linux-target` praleiskite.
 
@@ -19,7 +19,7 @@ Virtualiosiose mašinose nustatykite lentelėje nurodytus kompiuterių vardus. T
 
 Kolektoriaus komandas vykdykite pagrindiniame projekto kataloge.
 
-1. Jei sistema dar neįdiegta, [sukurkite `.env` failą](../docs/diegimas.md#demonstracinis-režimas).
+1. Jei sistema dar neįdiegta, [sukurkite `.env` failą](../docs/diegimas.md#bandomasis-režimas).
 
 2. Sukurkite sertifikatus ir įjunkite syslog priėmimą per TLS. Jei kompiuteriai jau jungiasi kitu adresu, pridėkite jį komandos `server` gale, pvz., `tools/gen-certs.sh server 192.168.122.1 192.168.1.10`.
 
@@ -30,10 +30,10 @@ Kolektoriaus komandas vykdykite pagrindiniame projekto kataloge.
    cp config/syslog-ng/conf.d/tls.conf.example config/syslog-ng/conf.d/tls.conf
    ```
 
-3. Paleiskite sistemą be demonstracinių įrenginių žurnalų, nes jie pakeistų rezultatus.
+3. Paleiskite sistemą.
 
    ```bash
-   SYNTHETIC_TRAFFIC=false docker compose --profile anomaly --profile endpoints up -d
+   docker compose --profile anomaly --profile endpoints up -d
    docker compose restart syslog-ng alloy-gateway
    ```
 
@@ -135,7 +135,7 @@ Kolektoriuje komandas vykdykite po vieną. Jei vertinate stebėjimą be atakų, 
 
    Jei stebėjote be atakų, po `export_run.py` vietoj `--dataset lab-win` ir `--ground-truth` su failu rašykite `--dataset lab-benign --start 2026-11-03T08:00:00Z --end 2026-11-04T09:00:00Z`. Įrašykite savo stebėjimo pradžią ir pabaigą (UTC).
 
-5. Nurodykite vertinamo rinkinio vardą. Jei naudojate archyvą, pirmąją eilutę praleiskite.
+5. Nurodykite vertinamo rinkinio vardą.
 
    ```bash
    export GIT_SHA=$(git describe --always --dirty)
