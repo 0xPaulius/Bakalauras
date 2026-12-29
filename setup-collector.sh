@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Kolektoriaus paruošimas gamybiniam režimui vienu žingsniu (ne demonstracijai):
+# Kolektoriaus paruošimas gamybiniam režimui vienu žingsniu:
 #
 #   ./setup-collector.sh 192.168.1.10        # fiksuotas kolektoriaus IP arba DNS vardas
 #
@@ -7,7 +7,7 @@
 # paruošia Windows/Linux diegimo paketus ir paleidžia sistemą gamybiniu režimu
 # (docker-compose.prod.yml). .env gauna COMPOSE_FILE ir COMPOSE_PROFILES, todėl ir vėlesnės
 # `docker compose ...` komandos naudoja tuos pačius nustatymus. Kartoti saugu.
-# Grįžti į demonstracinį režimą: ištrinkite COMPOSE_FILE ir COMPOSE_PROFILES eilutes iš .env.
+# Grįžti į bandomąjį režimą: ištrinkite COMPOSE_FILE ir COMPOSE_PROFILES eilutes iš .env.
 set -euo pipefail
 cd "$(dirname "$0")"
 addr="${1:?Nurodykite kolektoriaus IP arba DNS vardą, pvz., $0 192.168.1.10}"
@@ -24,8 +24,7 @@ env_set() {
 }
 
 echo "[1/5] .env"
-# Recenzentų archyve .env nukreipia į demonstraciją (kataloge gynimas), todėl jis pakeičiamas.
-if [ ! -f .env ] || grep -q '^COMPOSE_FILE=gynimas/' .env; then cp .env.example .env; fi
+[ -f .env ] || cp .env.example .env
 chmod 600 .env
 # Jei sistema iš šio katalogo jau paleista be .env, lieka jos projekto vardas, nes nuo jo priklauso
 # konteineriai ir tomai.
@@ -111,5 +110,4 @@ Jei sistema jau veikė anksčiau, joje lieka ankstesnieji slaptažodžiai (tik n
 Prireikus juos pakeiskite:
   docker compose exec dashboard python -m app.manage_users passwd <vardas>
   docker compose exec grafana grafana cli admin reset-admin-password <naujas slaptažodis>
-Senus demonstracinius įrenginius ištrinkite skydelio puslapyje „Įrenginiai“.
 EOF

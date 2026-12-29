@@ -73,58 +73,19 @@ class ServiceHealth(BaseModel):
 
 
 class HealthStatus(BaseModel):
-    demo_mode: bool = False
     overall: str        # "ok" | "warning" | "critical"
     services: list[ServiceHealth]
     checked_at: str
 
 
-class DeviceCreate(BaseModel):
-    name: str
-    ip: str
-    os: str                         # "macos" | "windows" | "linux"
-    os_version: str | None = None   # optional override; demo devices have defaults per OS
-    synthetic: bool = True          # False — real endpoint that sends its own logs
-
-
-class Device(BaseModel):
-    id: str
-    name: str
-    hostname: str       # syslog HOST label
-    ip: str
-    os: str             # "macos" | "windows" | "linux" | "router" | "server"
-    os_version: str = ""
-    synthetic: bool = True          # generated-traffic device (vs real, discovered host)
-    enabled: bool = True
-    created_at: str
-    alert_count: int = 0            # Computed from alert history (not persisted)
-
-
-class DeviceList(BaseModel):
-    devices: list[Device]
-    total: int
-
-
-class DemoScenarioRequest(BaseModel):
-    """Demonstracinės atakos pasirinkimas (`./demo.sh attack`)."""
-    attack: str = "full"   # "ssh_bruteforce" | "firewall_spike" | "full"
-
-
-class SimulateResponse(BaseModel):
-    detail: str         # Lithuanian status message
-    target: str         # hostname, or two of them joined for "full"
-    attacker_ip: str
-
-
 class DeviceNode(BaseModel):
-    """Vienas mazgas įrenginių žemėlapyje (registruotas, savas serveris arba aptiktas)."""
+    """Vienas mazgas įrenginių žemėlapyje (savas serveris arba aptiktas kompiuteris)."""
     id: str
     name: str
     hostname: str
-    ip: str = ""
-    os: str = "unknown"             # as in Device, or "unknown"
+    os: str = "unknown"             # "linux" (this server) | "unknown"
     os_version: str = ""
-    source: str = "discovered"      # "registered" | "self" | "discovered"
+    source: str = "discovered"      # "self" | "discovered"
     online: bool = False
     logs_5m: int = 0
     logs_1h: int = 0
@@ -185,7 +146,7 @@ class StatusPoint(BaseModel):
 class ActivityItem(BaseModel):
     """Pastebimas įrenginio veiksmas (prisijungimas, sudo, paskyros pakeitimas, komanda ...)."""
     time: str
-    kind: str                   # login | auth_failed | admin | account | command | script | boot | log_cleared | update
+    kind: str                   # login | auth_failed | admin | account | command | script | boot | log_cleared
     user: str = ""
     text: str
 

@@ -1,18 +1,15 @@
-// Įrenginių puslapis: žemėlapis, lentelė, įrenginių langai;
+// Įrenginių puslapis: žemėlapis, lentelė, prijungimo instrukcijos langas;
 // #devices/<raktas> — vieno įrenginio puslapis (pages/device-detail.js).
 
-import { closeDialog, el, emptyRow, iconSpan, initDialog, openDialog, setText } from "../dom.js";
+import { el, emptyRow, iconSpan, initDialog, openDialog, setText } from "../dom.js";
 import { state } from "../state.js";
-import { apiSend } from "../api.js";
-import { serverText, t } from "../i18n.js";
+import { t } from "../i18n.js";
 import { numFmt, relTime } from "../format.js";
 import { filteredDevices, navigate, updateSearchUI, visibleDevices } from "../shell.js";
 import { token } from "../charts.js";
 import { recentAlertsForDevice } from "../alert-window.js";
 import { openDeviceDetail, renderDeviceDetail } from "./device-detail.js";
 import { deviceKey, OS_META, sourceLabel } from "./device-meta.js";
-
-let ctx = {};   // main.js funkcijos, gaunamos per init()
 
 export function render() {
   const detail = !!state.deviceKey;
@@ -105,10 +102,9 @@ function mapNode(d, p) {
   return g;
 }
 
-// Kodėl žemėlapis ir lentelė tušti. Demonstracijoje kolektoriaus 514 prievadas nepasiekiamas.
+// Kodėl žemėlapis ir lentelė tušti.
 function noDevicesText() {
-  if (state.devices.length) return t("dev_none_online");
-  return t(state.health.demo_mode ? "demo_empty" : "map_empty");
+  return t(state.devices.length ? "dev_none_online" : "map_empty");
 }
 
 function renderDeviceMap() {
@@ -172,42 +168,26 @@ function osCell(d) {
   return cell("", wrap);
 }
 
-function iconButton(icon, title, onClick, className = "") {
+function infoCell(d) {
   const btn = document.createElement("button");
-  btn.className = `btn btn-icon btn-ghost ${className}`.trim();
-  btn.title = title;
-  btn.appendChild(iconSpan(icon));
-  btn.addEventListener("click", onClick);
-  return btn;
-}
-
-function actionsCell(d) {
-  const td = cell("text-right whitespace-nowrap", iconButton("info", t("dev_info"), () => openDevice(d)));
-  td.addEventListener("click", e => e.stopPropagation());
-  if (d.source === "registered" && state.health.demo_mode === false && OS_META[d.os]?.tutorial) {
-    td.appendChild(iconButton("help", t("dev_tutorial"), () => showDeviceTutorial(d)));
-  }
-  if (d.source === "registered") {
-    td.appendChild(iconButton("delete", t("dev_delete"), () => deleteDevice(d.id, d.name), "text-crit"));
-  }
-  return td;
+  btn.className = "btn btn-icon btn-ghost";
+  btn.title = t("dev_info");
+  btn.appendChild(iconSpan("info"));
+  btn.addEventListener("click", e => { e.stopPropagation(); openDevice(d); });
+  return cell("text-right", btn);
 }
 
 function deviceRow(d) {
-  const small = "text-[11px] text-dim";
-  // Savo serverio realaus hostname nerodome (privatumas).
-  const hostname = d.source === "self" ? "" : d.hostname;
   const tr = document.createElement("tr");
   tr.className = "is-click";
   tr.addEventListener("click", () => openDevice(d));
   tr.append(
-    cell("", textEl("div", "font-medium text-strong", d.name), textEl("div", small, sourceLabel(d))),
+    cell("", textEl("div", "font-medium text-strong", d.name), textEl("div", "text-[11px] text-dim", sourceLabel(d))),
     osCell(d),
-    cell("mono", textEl("div", "", d.ip || "—"), textEl("div", small, hostname)),
     cell(d.online ? "text-ok" : "text-muted", t(d.online ? "dev_status_online" : "dev_status_offline")),
     cell("mono", numFmt(d.logs_5m || 0)),
     cell("text-muted", d.last_seen ? relTime(d.last_seen) : t("dev_never")),
-    actionsCell(d),
+    infoCell(d),
   );
   return tr;
 }
@@ -219,7 +199,7 @@ function renderDeviceTable() {
 
   const devs = visibleDevices(filteredDevices());
   if (!devs.length) {
-    emptyRow(tbody, 7, state.search && state.devices.length
+    emptyRow(tbody, 6, state.search && state.devices.length
       ? `0 ${state.lang === "lt" ? "rezultatų" : "results"}` : noDevicesText());
     return;
   }
@@ -235,111 +215,37 @@ export function enterDevicesPage() {
   render();
 }
 
-function openAddDeviceModal() {
-  if (!el("device-modal")) return;
-  el("device-modal-form").classList.remove("hidden");
-  el("device-modal-tutorial").classList.add("hidden");
-  el("dev-name").value = "";
-  el("dev-ip").value = "";
-  el("dev-os").value = "macos";
-  const err = el("dev-form-error");
-  if (err) err.classList.add("hidden");
-  openDialog("device-modal");
-}
-
-async function submitAddDevice() {
-  const name = el("dev-name").value.trim();
-  const ip   = el("dev-ip").value.trim();
-  const os   = el("dev-os").value;
-  const err  = el("dev-form-error");
-  const saveBtn = el("dev-save-btn");
-
-  const showErr = msg => {
-    if (err) { err.textContent = msg; err.classList.remove("hidden"); }
-  };
-
-  if (!name)              return showErr(t("dev_err_name"));
-  if (!/^(\d{1,3}\.){3}\d{1,3}$/.test(ip)) return showErr(t("dev_err_ip"));
-
-  if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = t("dev_saving"); }
-  try {
-    const device = await apiSend("/api/devices", "POST", { name, ip, os });
-    await ctx.loadDevices();
-    navigate("devices");
-    if (state.health.demo_mode === false) showDeviceTutorial(device, true);
-    else closeDialog("device-modal");
-  } catch (e) {
-    showErr(serverText(e.message) || t("dev_err_ip"));
-  } finally {
-    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = t("dev_save"); }
-  }
-}
-
 function renderTutorial(os) {
-  const key = OS_META[os].tutorial;
   const collector = window.location.hostname || "<serverio-ip>";
   const fill = s => s.replace(/\{collector\}/g, collector);
 
   const ol = el("device-tut-steps");
   ol.textContent = "";
-  t(`tut_${key}_steps`).forEach(s => {
+  t(`tut_${os}_steps`).forEach(s => {
     const li = document.createElement("li");
     li.className = "leading-relaxed";
     li.textContent = fill(s);
     ol.appendChild(li);
   });
 
-  setText("device-tut-code-label", t(key === "macos" ? "dev_tut_code_label" : "dev_tut_cmd_label"));
-  setText("device-tut-code", fill(t(`tut_${key}_code`)));
+  setText("device-tut-code-label", t(os === "macos" ? "dev_tut_code_label" : "dev_tut_cmd_label"));
+  setText("device-tut-code", fill(t(`tut_${os}_code`)));
 }
 
-function openTutorialPanel(icon, title, intro, pickOs) {
-  el("device-modal-form").classList.add("hidden");
-  el("device-modal-tutorial").classList.remove("hidden");
-  el("device-tut-os-wrap").classList.toggle("hidden", !pickOs);
-  setText("device-tut-icon", icon);
-  setText("device-tut-title-text", title);
-  setText("device-tut-intro", intro);
+// Įrašo apie kompiuterį nekuriame: prisijungęs jis pats atsiras žemėlapyje kaip aptiktas.
+function openConnectComputer() {
+  el("device-tut-os").value = "windows";
+  renderTutorial("windows");
   openDialog("device-modal");
 }
 
-// added — įrenginys ką tik pridėtas (kitaip instrukcija atverta iš lentelės).
-function showDeviceTutorial(device, added = false) {
-  if (!el("device-modal")) return;
-  openTutorialPanel(added ? "check_circle" : "computer", t(added ? "dev_tut_heading" : "dev_connect_btn"),
-                    t("dev_tut_intro")(device.name), false);
-  renderTutorial(device.os);
-}
-
-// Tikram kompiuteriui įrašo nekuriame: prisijungęs jis pats atsiras žemėlapyje kaip aptiktas.
-function openConnectComputer() {
-  if (!el("device-modal")) return;
-  openTutorialPanel("computer", t("dev_connect_btn"), t("dev_connect_intro"), true);
-  el("device-tut-os").value = "windows";
-  renderTutorial("windows");
-}
-
-async function deleteDevice(id, name) {
-  if (!confirm(t("dev_delete_confirm")(name))) return;
-  try {
-    await apiSend(`/api/devices/${id}`, "DELETE");
-    await ctx.loadDevices();
-    render();
-  } catch (e) {
-    alert(serverText(e.message));
-  }
-}
-
-export function init(context) {
-  ctx = context;
+export function init() {
   el("devices-connect-btn")?.addEventListener("click", openConnectComputer);
-  el("devices-add-btn")?.addEventListener("click", openAddDeviceModal);
   el("devices-show-offline")?.addEventListener("change", e => {
     state.showOfflineDevices = e.target.checked;
     updateSearchUI();
     render();
   });
-  el("dev-save-btn")?.addEventListener("click", submitAddDevice);
   el("device-tut-os")?.addEventListener("change", e => renderTutorial(e.target.value));
   initDialog("device-modal");
 }

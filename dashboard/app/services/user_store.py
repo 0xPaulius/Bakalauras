@@ -2,7 +2,7 @@
 Naudotojų saugykla (/state/users.json). Slaptažodžiai saugomi tik kaip scrypt maišos su
 atsitiktine druska.
 
-Rolės: `admin` (valdo įrenginius, demonstracines atakas, pranešimus) ir `viewer` (tik skaitymas).
+Rolės: `admin` (keičia ir pranešimų nustatymus) ir `viewer` (tik skaitymas).
 Pirmą kartą sukuriamas admin iš aplinkos kintamųjų (DASHBOARD_ADMIN_USER / DASHBOARD_ADMIN_PASSWORD).
 """
 from __future__ import annotations

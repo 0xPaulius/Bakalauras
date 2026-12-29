@@ -124,8 +124,7 @@ APP = STATIC.parent
 # administravimo API klaidos. auth.py nėra (prisijungimo puslapis turi savus tekstus pagal būseną),
 # 401 detail nerodomas niekur (klientas grąžina į prisijungimą).
 HEALTH_SOURCE = APP / "services" / "health_checker.py"
-ERROR_SOURCES = [APP / "services" / "device_registry.py", APP / "dependencies.py",
-                 APP / "routers" / "notifications.py", APP / "routers" / "devices.py"]
+ERROR_SOURCES = [APP / "dependencies.py", APP / "routers" / "notifications.py", APP / "routers" / "devices.py"]
 
 
 def _call_name(call: ast.Call) -> str:
@@ -289,3 +288,12 @@ def test_detector_detail_keys_have_translations():
     for dictionary in _dictionaries():
         labels = dictionary.split("    detail_labels: {", 1)[1].split("    },", 1)[0]
         assert not {key for key in fields if not _has_key(labels, key)}
+
+
+def test_system_does_not_generate_logs():
+    # Sistema skirta naudoti: rodomi tik gauti žurnalai. Demonstracija su imituojamais įrenginiais yra šakoje „recenzentui“.
+    root = APP.parents[1]
+    settings = [root / name for name in ("docker-compose.yml", "docker-compose.prod.yml", ".env.example", "setup-collector.sh")]
+    for path in [*UI_SOURCES, *APP.rglob("*.py"), *settings]:
+        text = path.read_text(encoding="utf-8").replace("Bakalauras-demo", "")   # viešai žinomas bandymų slaptažodis
+        assert not re.search(r"(?i)demo|synthetic|sintetin|imituo", text), path.name

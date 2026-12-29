@@ -17,11 +17,7 @@ import { closeRangeMenu, init as initOverview, populateTrafficDeviceSelect, rend
          renderMetrics, renderRangeMenu, renderTrafficChart, renderTrafficDeviceStats } from "./pages/overview.js";
 
 function applyHealth(data) {
-  const modeChanged = state.health.demo_mode !== data.demo_mode;
   state.health = data;
-  el("demo-notice").classList.toggle("hidden", !data.demo_mode);
-  el("devices-connect-btn").classList.toggle("hidden", data.demo_mode !== false);
-  if (modeChanged && state.page === "devices") renderDevicesPage();
   renderHealth();
 }
 
@@ -259,10 +255,10 @@ async function init() {
   initShortcuts(clearSearch);
 
   // Puslapių moduliai main.js neimportuoja (susidarytų ciklas), todėl jo funkcijas gauna per ctx.
-  const ctx = { loadTrafficHistory, loadTrafficCurrent, loadRawLogs, loadDevices, loadFailed };
+  const ctx = { loadTrafficHistory, loadTrafficCurrent, loadRawLogs, loadFailed };
   initOverview(ctx);
   initAnomalies(ctx);
-  initDevices(ctx);
+  initDevices();
   initDeviceDetail(ctx);
   initNotifications();
   initDialog("alert-info-modal");

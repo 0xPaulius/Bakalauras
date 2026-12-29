@@ -9,10 +9,8 @@ from app.routers.auth import verify_session
 from app.services.alert_reader import AlertReader
 from app.services.device_details import DeviceDetailsService
 from app.services.device_monitor import DeviceMonitor
-from app.services.device_registry import DeviceRegistry
 from app.services.health_checker import HealthChecker
 from app.services.loki_client import AsyncLokiClient
-from app.services.syslog_emitter import SyslogEmitter
 
 
 def get_loki(request: Request) -> AsyncLokiClient:
@@ -25,14 +23,6 @@ def get_health_checker(request: Request) -> HealthChecker:
 
 def get_alert_reader(request: Request) -> AlertReader:
     return request.app.state.alert_reader
-
-
-def get_device_registry(request: Request) -> DeviceRegistry:
-    return request.app.state.device_registry
-
-
-def get_syslog_emitter(request: Request) -> SyslogEmitter:
-    return request.app.state.syslog_emitter
 
 
 def get_device_monitor(request: Request) -> DeviceMonitor:
@@ -61,7 +51,7 @@ def require_auth(authorization: str | None = Header(default=None)) -> dict:
 
 
 def require_admin(claims: dict = Depends(require_auth)) -> dict:
-    """Leidžia tik `admin` rolei (įrenginių keitimas, atakos, pranešimai)."""
+    """Leidžia tik `admin` rolei (pranešimų nustatymai)."""
     if claims.get("r") != "admin":
         raise HTTPException(status_code=403, detail="Reikalingos administratoriaus teisės")
     return claims

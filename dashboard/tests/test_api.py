@@ -1,5 +1,5 @@
 """
-API ir paslaugų testai: įrenginių registracija, sesijos tikrinimas, teisės,
+API ir paslaugų testai: įrenginiai iš gautų žurnalų, sesijos tikrinimas, teisės,
 bandymų ribojimas, detektoriaus būklė, srauto kiekiai ir įspėjimų priskyrimas.
 """
 from __future__ import annotations
@@ -25,16 +25,13 @@ DASHBOARD_DIR = Path(__file__).resolve().parents[1]
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    """Izoliuota būsena: naudotojai, įrenginiai, pranešimai ir įspėjimai laikinajame kataloge."""
+    """Izoliuota būsena: naudotojai, pranešimai ir įspėjimai laikinajame kataloge."""
     monkeypatch.setenv("USERS_DB_PATH", str(tmp_path / "users.json"))
     monkeypatch.setenv("DASHBOARD_SECRET_KEY", "test-secret-key")
     monkeypatch.setenv("DASHBOARD_ADMIN_PASSWORD", "admin-pw")
     import app.main as main
     import app.routers.auth as auth
-    from app.services import alert_reader, device_registry, health_checker, notifier
-    monkeypatch.setattr(main, "SYNTHETIC_TRAFFIC", False)
-    monkeypatch.setattr(device_registry, "DEVICES_DB_PATH", str(tmp_path / "devices.json"))
-    monkeypatch.setattr(device_registry, "SUPPRESSED_DB_PATH", str(tmp_path / "deleted.json"))
+    from app.services import alert_reader, health_checker, notifier
     monkeypatch.setattr(notifier, "NOTIFY_CONFIG_PATH", str(tmp_path / "notify.json"))
     monkeypatch.setattr(notifier, "NOTIFY_STATE_PATH", str(tmp_path / "notify_seen.json"))
     monkeypatch.setattr(alert_reader, "ANOMALY_DB_PATH", str(tmp_path / "anomaly_history.json"))
@@ -55,79 +52,26 @@ def _login(client, user="admin", password="admin-pw") -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-@pytest.mark.parametrize("traffic, demo, expected", [
-    (True, "true", 1),
-    (True, "false", 0),
-    (False, "true", 0),
-])
-def test_demo_on_start_requires_synthetic_traffic(env, monkeypatch, traffic, demo, expected):
-    from app import main
-
-    calls = []
-    monkeypatch.setattr(main, "SYNTHETIC_TRAFFIC", traffic)
-    monkeypatch.setenv("DEMO_ON_START", demo)
+def test_session_key_exists_before_the_first_request(env, monkeypatch):
     monkeypatch.setenv("DASHBOARD_SECRET_KEY", "")
     monkeypatch.setenv("SECRET_KEY_PATH", str(env.tmp / "secret.key"))
-    monkeypatch.setattr(main.SyslogEmitter, "simulate_attack",
-                        lambda self, scenario, web, router: calls.append(scenario))
     with TestClient(env.app):
-        assert (env.tmp / "secret.key").is_file()   # raktas sukuriamas iki pirmųjų užklausų
-        assert calls == ["full"] * expected
-        assert env.app.state.health_checker.demo_mode is bool(expected)
+        assert (env.tmp / "secret.key").is_file()
+
+
+@pytest.mark.parametrize("method, path", [
+    ("GET", "/api/devices"),
+    ("POST", "/api/devices"),
+    ("DELETE", "/api/devices/pc-1"),
+    ("POST", "/api/devices/demo/scenario"),
+])
+def test_devices_cannot_be_added_or_simulated(client, method, path):
+    """Įrenginį parodo tik jo atsiųsti žurnalai: skydelis įrenginių nekuria ir žurnalų negeneruoja."""
+    assert client.request(method, path, headers=_login(client), json={}).status_code in (404, 405)
 
 
 def _full_disk(path, payload, **kwargs):
     raise OSError("No space left on device")
-
-
-def test_add_device(client, monkeypatch):
-    headers = _login(client)
-    body = {"name": "Laptop", "ip": "192.168.1.70", "os": "macos", "synthetic": False}
-    resp = client.post("/api/devices", headers=headers, json=body)
-    assert resp.status_code == 201
-    assert resp.json()["hostname"] == "laptop" and resp.json()["synthetic"] is False
-    named = client.post("/api/devices", headers=headers, json=body | {"name": "Šarūno nešiojamasis (2)"})
-    assert named.json()["hostname"] == "saruno-nesiojamasis-2"   # raidės be ženklų, ne „ar-no-ne-iojamasis“
-
-    # Neįrašytas pakeitimas atmetamas, o sąrašas lieka toks, koks buvo.
-    before = client.get("/api/devices", headers=headers).json()
-    monkeypatch.setattr("app.services.device_registry.write_json", _full_disk)
-    refused = [client.post("/api/devices", headers=headers, json=body),
-               client.delete(f"/api/devices/{resp.json()['id']}", headers=headers)]
-    assert [(r.status_code, r.json()["detail"]) for r in refused] == [(500, "Nepavyko išsaugoti pakeitimo")] * 2
-    assert client.get("/api/devices", headers=headers).json() == before
-
-
-def test_linux_demo_device_generates_linux_logs(client, env, monkeypatch):
-    headers = _login(client)
-    resp = client.post("/api/devices", headers=headers,
-                       json={"name": "Linux PC", "ip": "192.168.1.70", "os": "linux"})
-    assert resp.status_code == 201
-    device = resp.json()
-    assert device["synthetic"] and device["os_version"] == "Ubuntu 24.04 LTS"
-    assert device in client.get("/api/devices", headers=headers).json()["devices"]
-
-    emitter = env.app.state.syslog_emitter
-    lines = []
-    monkeypatch.setattr(emitter, "_send_line", lines.append)
-    emitter.emit_normal_for_device(device)
-    assert " linux-pc " in lines[0]
-    assert lines[0].split(" linux-pc ")[1].split(":")[0] in {
-        "NetworkManager", "systemd-logind", "systemd", "cupsd",
-    }
-
-
-def test_linux_endpoint_without_version_does_not_assume_ubuntu(client):
-    resp = client.post("/api/devices", headers=_login(client),
-                       json={"name": "Desktop", "ip": "192.168.1.71", "os": "linux", "synthetic": False})
-    assert resp.status_code == 201
-    assert resp.json()["os_version"] == ""
-
-
-def test_deleted_default_device_is_not_seeded_again(env):
-    from app.services.device_registry import DeviceRegistry
-    DeviceRegistry().delete("default-macbook")
-    assert "macbook" not in {d["hostname"] for d in DeviceRegistry().list_all()}
 
 
 def test_token_of_deleted_user_rejected(client, env):
@@ -143,9 +87,9 @@ def test_token_of_demoted_user_rejected(client, env):
     users = UserStore(env.tmp / "users.json")
     users.set_user("eve", "pw-eve", "admin")
     headers = _login(client, "eve", "pw-eve")
+    assert client.get("/api/notifications/settings", headers=headers).status_code == 200
     users.set_user("eve", "pw-eve", "viewer")
-    assert client.post("/api/devices/demo/scenario", headers=headers,
-                       json={"attack": "ssh_bruteforce"}).status_code == 401
+    assert client.get("/api/notifications/settings", headers=headers).status_code == 401
 
 
 def test_webhook_settings_admin_only(client, env, monkeypatch):
@@ -267,14 +211,11 @@ def test_valid_host_rejects_logql_breakers():
         assert not valid_host(bad), repr(bad)
 
 
-def test_alerts_match_device_by_ip_or_exact_hostname():
+def test_alerts_match_device_by_exact_hostname():
     from app.services.device_monitor import alerts_for_device
-    a1 = SimpleNamespace(source_ip="10.0.0.5", source_host="", severity="high")
-    a2 = SimpleNamespace(source_ip="", source_host="web-1, pc-2", severity="low")
-    a3 = SimpleNamespace(source_ip="", source_host="pc-22", severity="low")
-    assert alerts_for_device("10.0.0.5", "pc-2", [a1, a2, a3]) == [a1, a2]
-    assert alerts_for_device("", "pc-2", [a1, a2, a3]) == [a2]
-    assert alerts_for_device("", "pc-22", [a1, a2, a3]) == [a3]
+    unknown, listed, other = [SimpleNamespace(source_host=host) for host in ("", "web-1, pc-2", "pc-22")]
+    assert alerts_for_device("pc-2", [unknown, listed, other]) == [listed]
+    assert alerts_for_device("pc-22", [unknown, listed, other]) == [other]
 
 
 def test_log_rows_of_all_streams_are_newest_first():
@@ -323,14 +264,13 @@ def details(env, tmp_path):
     from app.dependencies import get_device_details
     from app.services.alert_reader import AlertReader
     from app.services.device_details import DeviceDetailsService
-    from app.services.device_registry import DeviceRegistry
     from app.services.host_info import HostInfo
 
     host_dir = tmp_path / "host"
     host_dir.mkdir()
     (host_dir / "hostname").write_text("testhost\n")
     loki = _DetailsLoki()
-    service = DeviceDetailsService(loki, DeviceRegistry(), AlertReader(), HostInfo(str(host_dir)))
+    service = DeviceDetailsService(loki, AlertReader(), HostInfo(str(host_dir)))
     env.app.dependency_overrides[get_device_details] = lambda: service
     yield loki
     env.app.dependency_overrides.clear()
@@ -393,7 +333,7 @@ def test_device_details_rejects_bad_keys(client, details, key):
 def test_device_details_self_needs_host_info(tmp_path):
     from app.services.device_details import DeviceDetailsService, DeviceNotFound
     from app.services.host_info import HostInfo
-    service = DeviceDetailsService(_DetailsLoki(), registry=None, alert_reader=None, host_info=HostInfo(str(tmp_path)))
+    service = DeviceDetailsService(_DetailsLoki(), alert_reader=None, host_info=HostInfo(str(tmp_path)))
     with pytest.raises(DeviceNotFound):
         service.resolve("self")
     for name, text in {"hostname": "testhost\n", "os-release": 'NAME="Ubuntu"\nPRETTY_NAME="Ubuntu 24.04.5 LTS"\n',
@@ -516,7 +456,7 @@ def test_stream_ticket_requires_login_and_is_single_use(client, env):
     result = asyncio.run(stream.stream(SimpleNamespace(app=env.app), ticket=key))
     assert result.media_type == "text/event-stream"
     assert client.get("/api/stream", params={"ticket": key}).status_code == 401
-    assert client.get("/api/devices", headers={"Authorization": f"Bearer {key}"}).status_code == 401
+    assert client.get("/api/devices/map", headers={"Authorization": f"Bearer {key}"}).status_code == 401
 
 
 def test_stream_ticket_expires(client, monkeypatch):

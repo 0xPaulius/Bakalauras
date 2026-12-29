@@ -3,19 +3,14 @@
 import { state } from "../state.js";
 import { t } from "../i18n.js";
 
-// tutorial — prijungimo instrukcijos raktas (maršrutizatoriui instrukcijos nėra).
+// OS žinoma tik savo serverio: kitų kompiuterių žurnaluose jos nėra.
 export const OS_META = {
-  macos:   { icon: "laptop_mac",     label: () => t("dev_os_macos"),   tutorial: "macos" },
-  windows: { icon: "laptop_windows", label: () => t("dev_os_windows"), tutorial: "windows" },
-  linux:   { icon: "dns",            label: () => t("dev_os_linux"),   tutorial: "linux" },
-  router:  { icon: "router",         label: () => t("dev_os_router") },
-  server:  { icon: "dns",            label: () => t("dev_os_server"),  tutorial: "linux" },
-  unknown: { icon: "devices_other",  label: () => t("dev_os_unknown") },
+  linux:   { icon: "dns",           label: () => t("dev_os_linux") },
+  unknown: { icon: "devices_other", label: () => t("dev_os_unknown") },
 };
 
 const SRC_LABEL = {
   self:       () => t("src_self"),
-  registered: () => t("src_registered"),
   discovered: () => t("src_discovered"),
 };
 
@@ -43,7 +38,7 @@ export function fillDeviceSelect(sel, selected) {
   state.devices.forEach(d => {
     const o = document.createElement("option");
     o.value = d.hostname;
-    o.textContent = d.ip ? `${d.name} (${d.ip})` : d.name;
+    o.textContent = d.name;
     sel.appendChild(o);
   });
   sel.value = selected;

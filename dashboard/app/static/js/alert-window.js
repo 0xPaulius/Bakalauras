@@ -30,12 +30,10 @@ export function worstSeverity(alerts) {
   return worst;
 }
 
-// Kaip device_monitor._matches: tas pats IP arba tikslus hostname kableliais atskirtame source_host.
+// Kaip device_monitor.alerts_for_device: tikslus hostname kableliais atskirtame source_host.
 export function alertMatchesDevice(alert, device) {
-  if (!alert || !device) return false;
-  const hosts = String(alert.source_host || "").split(",").map(h => h.trim()).filter(Boolean);
-  return Boolean((device.ip && alert.source_ip === device.ip)
-    || (device.hostname && hosts.includes(device.hostname)));
+  if (!alert || !device || !device.hostname) return false;
+  return String(alert.source_host || "").split(",").some(h => h.trim() === device.hostname);
 }
 
 export function recentAlertsForDevice(alerts, device, now = Date.now()) {

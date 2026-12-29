@@ -1,5 +1,5 @@
 # Centralizuota žurnalų analizės ir anomalijų aptikimo sistema mažoms įmonėms.
-# Diegimas aprašytas docs/diegimas.md, o recenzentams skirtos demonstracijos paslaugos – gynimas/compose.yaml.
+# Diegimas aprašytas docs/diegimas.md.
 #
 # Be profilių paleidžiama pagrindinė sistema: syslog-ng, Alloy, Loki, Grafana ir skydelis.
 # Profiliai: anomaly – detektorius, endpoints – Windows telemetrijos priėmimas,
@@ -105,7 +105,7 @@ services:
       - "3000:3000"
     environment:
       - GF_SECURITY_ADMIN_USER=admin
-      # Be .env failo galioja viešai žinomas demonstracijos slaptažodis, todėl jis tinka tik bandymui.
+      # Be .env failo galioja viešai žinomas slaptažodis, todėl jis tinka tik bandymui.
       # Gamybiniam režimui atsitiktinius slaptažodžius sugeneruoja setup-collector.sh.
       - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD:-Bakalauras-demo}
       - GF_USERS_ALLOW_SIGN_UP=false
@@ -168,11 +168,7 @@ services:
     environment:
       - LOKI_URL=http://loki:3100
       - ANOMALY_DB_PATH=/data/anomaly_history.json
-      - DEVICES_DB_PATH=/state/devices.json
-      - SYSLOG_HOST=syslog-ng       # demonstracinio srauto gavėjas
-      - SYSLOG_PORT=514
       - DASHBOARD_API_DOCS=${DASHBOARD_API_DOCS:-false}
-      - SYNTHETIC_TRAFFIC=${SYNTHETIC_TRAFFIC:-true}   # laboratorijos bandymams: false
       - ALLOY_READY_URL=http://alloy:12345/-/ready
       - HOST_INFO_DIR=/host
       # Iš DASHBOARD_ADMIN_* reikšmių sukuriamas pirmasis administratorius, jei naudotojų dar nėra.
@@ -181,7 +177,7 @@ services:
       - DASHBOARD_SECRET_KEY=${DASHBOARD_SECRET_KEY:-}
     volumes:
       - anomaly-data:/data:ro
-      - dashboard-state:/state      # paskyros, įrenginiai, pranešimų nustatymai, žetonų raktas
+      - dashboard-state:/state      # paskyros, pranešimų nustatymai, žetonų raktas
       # Šio kompiuterio vardas ir OS versija įrenginių žemėlapiui. Ne Linux sistemoje šių failų nėra:
       # eilutes užkomentuokite, žemėlapis veiks ir be jų.
       - /etc/hostname:/host/hostname:ro

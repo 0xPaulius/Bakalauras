@@ -27,7 +27,6 @@ const KIND_META = {
   script:      { icon: "code" },
   boot:        { icon: "power_settings_new" },
   log_cleared: { icon: "delete_history", crit: true },
-  update:      { icon: "system_update" },
 };
 
 // „self“ — visada šis serveris: aptiktas įrenginys, pasivadinęs „self“, jo puslapio neperima.
@@ -43,7 +42,7 @@ function currentDevice() {
   const self = key === "self";
   return {
     name: self ? t("src_self") : key, hostname: self ? "" : key, source: self ? "self" : "discovered",
-    ip: "", os: "unknown", os_version: "", online: false, logs_5m: 0, logs_1h: 0, last_seen: null,
+    os: "unknown", os_version: "", online: false, logs_5m: 0, logs_1h: 0, last_seen: null,
     alert_count: detail.alert_count,
   };
 }
@@ -146,7 +145,7 @@ function renderHeader(d, detail) {
     statusEl.className = "text-[12px] font-medium " + (recent ? "text-crit" : d && d.online ? "text-ok" : "text-muted");
   }
   // Versija (pvz., „Ubuntu Server 22.04 LTS“) jau pasako OS; be jos — OS pavadinimas.
-  setText("dd-meta", d ? [d.os_version || osLabel(d), d.ip].filter(Boolean).join(", ") : "");
+  setText("dd-meta", d ? d.os_version || osLabel(d) : "");
   const status = detail && detail.status;
   const updated = el("dd-updated");
   if (!updated) return;
@@ -233,7 +232,6 @@ function renderInfo(d, detail) {
   const rows = [
     [t("info_status_label"),   d.online ? t("dev_status_online") : t("dev_status_offline")],
     [t("info_source_label"),   sourceLabel(d)],
-    [t("info_ip_label"),       d.ip || "—", "mono"],
     // Savo serverio realaus hostname nerodome (privatumas).
     [t("info_hostname_label"), d.source === "self" ? "—" : d.hostname, "mono"],
     [t("info_os_label"),       osLabel(d)],

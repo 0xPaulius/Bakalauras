@@ -23,7 +23,6 @@ from app.services.activity import (
 )
 from app.services.alert_reader import AlertReader
 from app.services.device_monitor import alerts_for_device
-from app.services.device_registry import DeviceRegistry
 from app.services.host_info import HostInfo
 from app.services.host_status import STATUS_PROGRAM, build_status
 from app.services.loki_client import AsyncLokiClient
@@ -95,12 +94,10 @@ class DeviceDetailsService:
     def __init__(
         self,
         loki: AsyncLokiClient,
-        registry: DeviceRegistry,
         alert_reader: AlertReader,
         host_info: HostInfo,
     ) -> None:
         self._loki = loki
-        self._registry = registry
         self._alert_reader = alert_reader
         self._host_info = host_info
 
@@ -134,7 +131,6 @@ class DeviceDetailsService:
         activity_rows = [row for part in activity_parts for row in part]
         status, history, activity = await asyncio.to_thread(_assemble, status_rows, activity_rows, now)
 
-        ip = next((d.get("ip", "") for d in self._registry.list_all() if d.get("hostname") == host), "")
-        alerts = alerts_for_device(ip, host, self._alert_reader.read_all())
+        alerts = alerts_for_device(host, self._alert_reader.read_all())
         return DeviceDetails(status=status, history=history, activity=activity,
                              alerts=alerts[:ALERT_LIMIT], alert_count=len(alerts))

@@ -1,6 +1,6 @@
 """
-Įrenginių žemėlapio duomenys: registruoti įrenginiai, savas serveris (Docker host) ir Loki `host`
-etiketėse aptikti kompiuteriai su žurnalų statistika ir įspėjimų suvestine.
+Įrenginių žemėlapio duomenys: savas serveris (Docker host) ir Loki `host` etiketėse aptikti
+kompiuteriai su žurnalų statistika ir įspėjimų suvestine.
 """
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from collections.abc import Iterable
 
 from app.log_selectors import logs_selector
 from app.services.alert_reader import AlertReader
-from app.services.device_registry import DEFAULT_OS_VERSION, DeviceRegistry
 from app.services.host_info import HostInfo
 from app.services.loki_client import AsyncLokiClient
 
@@ -21,27 +20,20 @@ SELF_DEVICE_NAME = os.getenv("SELF_DEVICE_NAME", "Šis serveris")
 _IP_ONLY = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
 
 
-def _matches(alert, ip: str, hostname: str) -> bool:
+def alerts_for_device(hostname: str, alerts: list) -> list:
+    """Įrenginio įspėjimai (pagal tikslų host vardą), ta pačia tvarka kaip `alerts`."""
     # source_host gali būti sąrašas „web-1, web-2“ (SSH slaptažodžiai spėjami keliuose įrenginiuose).
-    hosts = {h.strip() for h in (alert.source_host or "").split(",")}
-    return bool((ip and alert.source_ip == ip) or (hostname and hostname in hosts))
-
-
-def alerts_for_device(ip: str, hostname: str, alerts: list) -> list:
-    """Įrenginio įspėjimai (pagal IP arba tikslų host vardą), ta pačia tvarka kaip `alerts`."""
-    return [a for a in alerts if _matches(a, ip, hostname)]
+    return [a for a in alerts if hostname in {h.strip() for h in (a.source_host or "").split(",")}]
 
 
 class DeviceMonitor:
     def __init__(
         self,
         loki: AsyncLokiClient,
-        registry: DeviceRegistry,
         alert_reader: AlertReader,
         host_info: HostInfo,
     ) -> None:
         self._loki = loki
-        self._registry = registry
         self._alert_reader = alert_reader
         self._host_info = host_info
 
@@ -84,47 +76,26 @@ class DeviceMonitor:
 
         return stats
 
-    def _known_nodes(self) -> dict[str, dict]:
-        """Registruoti įrenginiai ir savas serveris pagal hostname."""
-        nodes = {
-            d["hostname"]: {
-                "id": d["id"],
-                "name": d["name"],
-                "hostname": d["hostname"],
-                "ip": d.get("ip", ""),
-                "os": d.get("os", "unknown"),
-                "os_version": d.get("os_version") or DEFAULT_OS_VERSION.get(d.get("os", ""), ""),
-                "source": "registered",
-            }
-            for d in self._registry.list_all()
-        }
+    def _self_node(self) -> dict[str, dict]:
+        """Savas serveris pagal hostname; tuščias, jei kompiuterio vardas nežinomas."""
         host = self._host_info.get()
-        if host and host.get("hostname"):
-            h = host["hostname"]
-            nodes[h] = {
-                **nodes.get(h, {"id": f"host:{h}", "name": SELF_DEVICE_NAME, "hostname": h, "ip": ""}),
-                "os": host.get("os", "linux"),
-                "os_version": host.get("os_version", ""),
-                "source": "self",
-            }
-        return nodes
+        if not host:
+            return {}
+        h = host["hostname"]
+        return {h: {"id": f"host:{h}", "name": SELF_DEVICE_NAME, "hostname": h, "os": host["os"],
+                    "os_version": host["os_version"], "source": "self"}}
 
-    def _discovered_nodes(self, hosts: Iterable[str], known: dict[str, dict]) -> dict[str, dict]:
-        """Loki `host` etiketėse aptikti kompiuteriai: ne žinomi, ne ištrinti ir ne vien IP adresas."""
-        suppressed = self._registry.suppressed_hostnames()
+    @staticmethod
+    def _discovered_nodes(hosts: Iterable[str]) -> dict[str, dict]:
+        """Loki `host` etiketėse aptikti kompiuteriai, išskyrus įrašus vien su IP adresu."""
         return {
-            h: {
-                "id": f"host:{h}", "name": h, "hostname": h,
-                "ip": "", "os": "unknown", "os_version": "", "source": "discovered",
-            }
-            for h in hosts
-            if h not in known and h not in suppressed and not _IP_ONLY.match(h)
+            h: {"id": f"host:{h}", "name": h, "hostname": h, "os": "unknown", "os_version": "", "source": "discovered"}
+            for h in hosts if not _IP_ONLY.match(h)
         }
 
     async def build_map(self) -> dict:
         stats = await self._per_host_stats()
-        known = self._known_nodes()
-        nodes = {**known, **self._discovered_nodes(stats, known)}
+        nodes = {**self._discovered_nodes(stats), **self._self_node()}
         alerts = self._alert_reader.read_all()
         devices = sorted(
             (_with_activity(node, stats.get(h, {}), alerts) for h, node in nodes.items()),
@@ -150,7 +121,7 @@ def _with_activity(node: dict, stats: dict, alerts: list) -> dict:
         "logs_1h": int(stats.get("logs_1h", 0)),
         "last_seen": stats.get("last_seen"),
         "online": logs_5m > 0,
-        "alert_count": len(alerts_for_device(node["ip"], node["hostname"], alerts)),
+        "alert_count": len(alerts_for_device(node["hostname"], alerts)),
     }
 
 

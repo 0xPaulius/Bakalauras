@@ -46,11 +46,10 @@ assert.equal(w.worstSeverity([]), "");
 assert.equal(w.worstSeverity([{ severity: "toString" }]), "");
 
 // Įrenginio atitikimas — kaip device_monitor._matches
-const vm = { hostname: "DESKTOP-2PBNCEJ", ip: "192.168.122.67" };
+const vm = { hostname: "DESKTOP-2PBNCEJ" };
 assert.equal(w.alertMatchesDevice({ source_host: "web-1, DESKTOP-2PBNCEJ" }, vm), true);
 assert.equal(w.alertMatchesDevice({ source_host: "DESKTOP-2PBNCEJ2" }, vm), false);
-assert.equal(w.alertMatchesDevice({ source_ip: "192.168.122.67" }, vm), true);
-assert.equal(w.alertMatchesDevice({ source_host: "", source_ip: "" }, { hostname: "", ip: "" }), false);
+assert.equal(w.alertMatchesDevice({ source_host: "" }, { hostname: "" }), false);
 const forVm = w.recentAlertsForDevice([rule("medium", -3, { source_host: "DESKTOP-2PBNCEJ" }),
                                        rule("high", -70, { source_host: "DESKTOP-2PBNCEJ" }),
                                        rule("high", -3, { source_host: "router-01" })], vm, now);
@@ -86,7 +85,7 @@ assert.equal(t("info_hostname_label"), "Hostname");
 assert.equal(t("health_critical"), "System fault");
 assert.equal(detailLabel("attempts"), "Attempts");
 assert.equal(detailLabel("users"), "Users");
-assert.equal(serverText("Neteisingas IPv4 adresas"), "Invalid IPv4 address");
+assert.equal(serverText("Netinkamas pavojaus lygis"), "Invalid severity level");
 assert.equal(serverText("Netikėtas atsakymas (503)"), "Unexpected response (503)");
 assert.equal(serverText("Telemetrijos negaunama — paskutinė gauta prieš 40 min"), "No telemetry — last received 40 min ago");
 assert.equal(serverText("Telemetrijos negaunama — paskutinė gauta prieš 3 val."), "No telemetry — last received 3 h ago");
@@ -104,22 +103,20 @@ for (const lang of ["lt", "en"]) {
     assert.ok(I18N[lang][k] !== undefined, `${lang}.${k}`);
   }
 }
-// Įrenginių tvarka nesikeičia nuo gyvo logų skaičiaus: šis PC, tada realūs, tada demonstraciniai (pagal vardą)
+// Įrenginių tvarka nesikeičia nuo gyvo logų skaičiaus: šis serveris, tada kiti pagal vardą
 globalThis.document = { documentElement: { dataset: {} }, querySelectorAll: () => [], getElementById: () => null };
 globalThis.window = globalThis;
 const { visibleDevices } = await import("./js/shell.js");
 const devs = [
-  { name: "Web serveris", source: "registered", online: true, hostname: "web-server-01", logs_5m: 900 },
+  { name: "web-server-01", source: "discovered", online: true, hostname: "web-server-01", logs_5m: 900 },
   { name: "Šis serveris", source: "self", online: true, hostname: "pc", logs_5m: 10 },
-  { name: "MacBook", source: "registered", online: false, hostname: "mac", logs_5m: 0 },
+  { name: "macbook", source: "discovered", online: false, hostname: "macbook", logs_5m: 0 },
   { name: "DESKTOP-2PBNCEJ", source: "discovered", online: true, hostname: "DESKTOP-2PBNCEJ", logs_5m: 40 },
-  { name: "Maršrutizatorius", source: "registered", online: true, hostname: "router-01", logs_5m: 5 },
 ];
 state.showOfflineDevices = false;
-assert.deepEqual(visibleDevices(devs).map(d => d.name), ["Šis serveris", "DESKTOP-2PBNCEJ", "Maršrutizatorius", "Web serveris"]);
+assert.deepEqual(visibleDevices(devs).map(d => d.name), ["Šis serveris", "DESKTOP-2PBNCEJ", "web-server-01"]);
 state.showOfflineDevices = true;
-assert.equal(visibleDevices(devs).at(-1).name, "Web serveris");
-assert.equal(visibleDevices(devs).length, 5);
+assert.deepEqual(visibleDevices(devs).map(d => d.name), ["Šis serveris", "DESKTOP-2PBNCEJ", "macbook", "web-server-01"]);
 
 // Paieška randa ir rodomą pavojaus lygio pavadinimą; grafikui imami visi įkelti įspėjimai, lentelei — naujausi
 const { filteredAlerts } = await import("./js/shell.js");
@@ -131,12 +128,6 @@ assert.equal(filteredAlerts().length, 1);
 assert.equal(filteredAlerts(state.windowAlerts).length, 2);
 state.search = "";
 state.lang = "en";
-
-// Kompiuterio prijungimo instrukcija pagal įrenginio tipą: serveriui tinka Linux, maršrutizatoriui jos nėra
-const { OS_META } = await import("./js/pages/device-meta.js");
-assert.deepEqual(Object.entries(OS_META).map(([os, meta]) => [os, meta.tutorial]),
-                 [["macos", "macos"], ["windows", "windows"], ["linux", "linux"],
-                  ["router", undefined], ["server", "linux"], ["unknown", undefined]]);
 
 const { renderMetrics } = await import("./js/pages/overview.js");
 const fields = {};
@@ -235,7 +226,7 @@ async function until(second) {
 }
 
 const asked = [];
-const answers = { "/api/health/status": { demo_mode: false, overall: "ok", services: [] }, "/api/stream/ticket": { ticket: "raktas" },
+const answers = { "/api/health/status": { overall: "ok", services: [] }, "/api/stream/ticket": { ticket: "raktas" },
                   "/api/devices/self/details": { status: null, history: [], activity: [], alerts: [] } };
 globalThis.fetch = async url => {
   asked.push([url.split("?")[0], seconds]);
@@ -286,7 +277,7 @@ assert.equal(times("/api/traffic/history").at(-1), 80);
 
 // Skaičius prie paieškos lauko visada yra atidaryto puslapio rezultatų skaičius.
 const { state } = await import("./js/state.js");
-state.devices = [{ name: "Web serveris", source: "registered", online: true, hostname: "web-server-01" }];
+state.devices = [{ name: "web-server-01", source: "discovered", online: true, hostname: "web-server-01" }];
 state.search = "web";
 for (const [page, shown] of [["anomalies", "0 rezultatų"], ["devices", "1 rezultatas"]]) {
   location.hash = "#" + page;
@@ -329,22 +320,24 @@ const devicesPage = await import("./js/pages/devices.js");
 const { renderDeviceDetail } = await import("./js/pages/device-detail.js");
 const anomaliesPage = await import("./js/pages/anomalies.js");
 
-// Kol įrenginių nėra, žemėlapis ir lentelė pataria tą patį: demonstracijoje kolektoriaus 514 prievado nėra.
+// Kol įrenginių nėra, žemėlapis ir lentelė pataria tą patį.
 state.page = "devices";
-for (const [demo, advice] of [[true, t("demo_empty")], [false, t("map_empty")]]) {
-  state.health = { demo_mode: demo };
-  devicesPage.render();
-  assert.equal(shown["device-map-empty"].textContent, advice);
-  assert.equal(shown["devices-tbody"].textContent, advice);
-}
-
-// Instrukcija, atverta iš lentelės, nesako, kad įrenginys ką tik pridėtas.
-state.devices = [{ id: "1", name: "Biuro PC", hostname: "biuro-pc", source: "registered", os: "windows", online: true, logs_5m: 3,
-                   last_seen: null }];
 devicesPage.render();
-shown["devices-tbody"].titled("Instrukcija").on.click();
-assert.equal(shown["device-tut-title-text"].textContent, "Prijungti kompiuterį");
-assert.match(shown["device-tut-intro"].textContent, /Biuro PC/);
+assert.equal(shown["device-map-empty"].textContent, t("map_empty"));
+assert.equal(shown["devices-tbody"].textContent, t("map_empty"));
+
+// Prijungimo langas rodo pasirinktos sistemos veiksmus ir kolektoriaus adresą.
+devicesPage.init();
+shown["devices-connect-btn"].on.click();
+assert.match(shown["device-tut-steps"].textContent, /localhost:3500/);
+assert.match(shown["device-tut-code"].textContent, /install\.ps1/);
+shown["device-tut-os"].on.change({ target: { value: "linux" } });
+assert.match(shown["device-tut-steps"].textContent, /localhost:6514/);
+assert.match(shown["device-tut-code"].textContent, /setup\.sh/);
+
+state.devices = [{ id: "host:biuro-pc", name: "biuro-pc", hostname: "biuro-pc", source: "discovered", os: "unknown", online: true,
+                   logs_5m: 3, last_seen: null }];
+devicesPage.render();
 
 // Žemėlapis apima valandą: senesnių įrašų laikas nežinomas, bet jų galėjo būti. Iš viso įspėjimų gali būti
 // daugiau, nei jų yra atsakyme.

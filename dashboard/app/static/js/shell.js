@@ -44,7 +44,7 @@ function showPage({ page, sub }) {
   onEnter(page);
 }
 
-// Puslapio antraštė („Įrenginiai“ arba „Įrenginiai / MacBook“).
+// Puslapio antraštė („Įrenginiai“ arba „Įrenginiai / biuro-pc“).
 export function setCrumb(text) {
   setText("crumb-page", text);
 }
@@ -169,11 +169,11 @@ export function filteredAlerts(src = shownAlerts()) {
 
 // Serveris rikiuoja pagal dabartinį įrašų skaičių; čia tvarka pastovi (šaltinis, tada vardas), kad žemėlapio
 // mazgai ir lentelės eilutės nešokinėtų.
-const DEVICE_SOURCE_ORDER = { self: 0, discovered: 1, registered: 2 };
+const DEVICE_SOURCE_ORDER = { self: 0, discovered: 1 };
 
 export function visibleDevices(list = state.devices) {
   const shown = state.showOfflineDevices ? list : list.filter(d => d.online);
-  const rank = d => DEVICE_SOURCE_ORDER[d.source] ?? 3;
+  const rank = d => DEVICE_SOURCE_ORDER[d.source] ?? 2;
   return [...shown].sort((a, b) => rank(a) - rank(b)
     || String(a.name || "").localeCompare(String(b.name || ""), state.lang)
     || String(a.hostname || "").localeCompare(String(b.hostname || "")));
@@ -183,7 +183,7 @@ export function filteredDevices() {
   const q = state.search;
   if (!q) return state.devices;
   return state.devices.filter(d =>
-    [d.name, d.ip, d.hostname, d.os].some(f => String(f || "").toLowerCase().includes(q))
+    [d.name, d.hostname, d.os].some(f => String(f || "").toLowerCase().includes(q))
   );
 }
 

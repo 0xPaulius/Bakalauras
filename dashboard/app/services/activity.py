@@ -30,8 +30,7 @@ MAX_WINDOWS_LINE_LENGTH = 131_072   # Windows JSON (scenarijų blokai, užkoduot
 SYSLOG_PREFILTER = "|".join((  # po vieną alternatyvą, kad būtų skaitoma
     "Accepted ", r"Failed \S+ for ", "New session ", "COMMAND=", "session opened for user root",
     "authentication failure", "new user: ", "new group: ", "to group ", "delete user '",
-    "password changed for ", "Linux version ", "USER_PROCESS: ", "successfully logged on",
-    "logged in from ", "The operating system started", "Installation Successful",
+    "password changed for ", "Linux version ",
 ))
 EXECVE_FILTER = "type=EXECVE"
 WINDOWS_EVENT_IDS = "4624|4625|4720|4726|4732|4740|1102|4104"
@@ -132,17 +131,6 @@ _SYSLOG_RULES: tuple[_Rule, ...] = (
     # auditd įrašas žinutės pradžioje (audisp-syslog arba neapdorotas linux_endpoint įrašas).
     _rule(None, r"^(?:node=\S+ )?type=EXECVE msg=audit\([^)]*\): argc=\d+ (.*)$", "command",
           lambda m, p: ("", _execve_command(m[1]))),
-    # Demonstraciniai įrenginiai (services/syslog_emitter.py šablonai)
-    _rule({"loginwindow"}, r"USER_PROCESS: user (\S+) session opened", "login",
-          lambda m, p: (m[1], "Session opened")),
-    _rule({"security-auditing"}, r"successfully logged on \(Event 4624\) for (\S+)(?: from (\S+))?", "login",
-          lambda m, p: (m[1], f"Logon from {m[2]}" if m[2] else "Logon")),
-    _rule({"system"}, r"^user (\S+) logged in from (\S+) via (\S+)", "login",
-          lambda m, p: (m[1], f"Login from {m[2]} via {m[3]}")),
-    _rule({"kernel-general"}, r"The operating system started", "boot",
-          lambda m, p: ("", "System started")),
-    _rule({"windowsupdateclient"}, r"Installation Successful: (.+)$", "update",
-          lambda m, p: ("", f"Update installed: {m[1]}")),
 )
 
 

@@ -48,8 +48,7 @@ class HealthChecker:
     to paties tikrinimo, todėl Loki neapkraunamas kelis kartus.
     """
 
-    def __init__(self, loki: AsyncLokiClient, client: httpx.AsyncClient, *, demo_mode: bool = False):
-        self.demo_mode = demo_mode
+    def __init__(self, loki: AsyncLokiClient, client: httpx.AsyncClient) -> None:
         self._loki = loki
         self._client = client
         self._cached: HealthStatus | None = None
@@ -103,7 +102,6 @@ class HealthChecker:
             name="anomaly-detector", label="Anomalijų aptikimas", status=detector_status, message=detector_msg))
 
         return HealthStatus(
-            demo_mode=self.demo_mode,
             overall=_overall_status(services),
             services=services,
             checked_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),

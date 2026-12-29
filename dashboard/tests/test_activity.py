@@ -1,4 +1,4 @@
-"""Įrenginio veiksmų klasifikavimas: tikros journal eilutės, demonstraciniai šablonai, Windows įvykiai."""
+"""Įrenginio veiksmų klasifikavimas: tikros journal eilutės ir Windows įvykiai."""
 from __future__ import annotations
 
 import datetime
@@ -80,20 +80,6 @@ def test_real_syslog_lines(program, message, expected):
         "shadow-group", "cron", "systemd", "status-record", "firewall"])
 def test_noise_is_not_an_action(program, message):
     assert classify(syslog(program, message)) is None
-
-
-@pytest.mark.parametrize("program, message, expected", [
-    ("loginwindow", "USER_PROCESS: user admin session opened", ("login", "admin", "Session opened")),
-    ("Security-Auditing", "An account was successfully logged on (Event 4624) for admin from 192.168.1.60",
-     ("login", "admin", "Logon from 192.168.1.60")),
-    ("system", "user admin logged in from 192.168.1.50 via webfig",
-     ("login", "admin", "Login from 192.168.1.50 via webfig")),
-    ("Kernel-General", "The operating system started successfully", ("boot", "", "System started")),
-    ("WindowsUpdateClient", "Installation Successful: Update KB5034123",
-     ("update", "", "Update installed: Update KB5034123")),
-], ids=["mac-login", "win-4624", "router-login", "win-boot", "win-update"])
-def test_demo_device_lines(program, message, expected):
-    assert found(syslog(program, message)) == expected
 
 
 @pytest.mark.parametrize("program", ["sshd-session", "sshd-auth"])
