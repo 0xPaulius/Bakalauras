@@ -35,10 +35,11 @@ Ubuntu sistemoje atlikite šiuos veiksmus:
    sudo usermod -aG docker "$USER"
    ```
 
-2. **Archyvą nukopijuokite į kolektorių ir išskleiskite jame**, nes Windows kompiuteryje išskleisti scenarijai nepasileidžia. Iš kito kompiuterio jį nukopijuosite komanda `scp programos_kodas_Paulius_Turauskas.zip <naudotojas>@192.168.1.10:`.
+2. **Programą atsisiųskite tiesiai į kolektorių ir išskleiskite jame**, nes Windows kompiuteryje išskleisti scenarijai nepasileidžia.
 
    ```bash
-   unzip programos_kodas_Paulius_Turauskas.zip && cd programos_kodas_Paulius_Turauskas
+   curl -fLo bakalauras.zip https://github.com/0xPaulius/bakalauras/archive/refs/heads/recenzentui.zip
+   unzip bakalauras.zip && cd Bakalauras-recenzentui
    ```
 
 ### Linux virtualioji mašina
@@ -84,7 +85,7 @@ Kad grįžtumėte į demonstracinį režimą, iš `.env` ištrinkite eilutes `CO
 
 ## Demonstracinis režimas
 
-1. **Parenkite sistemą bandymui tinkle.** Archyvo `.env` skirtas vietinei demonstracijai. Komanda perrašo `.env` visos sistemos nustatymais iš šablono `.env.example`. Vietinė demonstracija iš katalogo `gynimas` veiks toliau.
+1. **Parenkite sistemą bandymui tinkle.** Komanda iš šablono `.env.example` sukuria nustatymų failą `.env`.
 
    ```bash
    cp .env.example .env

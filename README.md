@@ -12,11 +12,11 @@ Jei laiko mažai, peržiūrėkite [demonstracijos vadovo paveikslus](gynimas/REA
 
 ## Paleidimas
 
+Pirmiausia atsisiųskite [programos archyvą](https://github.com/0xPaulius/bakalauras/archive/refs/heads/recenzentui.zip). Šio „GitHub“ puslapio neuždarykite, nes vadovus patogiausia skaityti jame.
+
 1. **Išskleiskite visą archyvą.**
    - Windows: dešiniuoju pelės klavišu spustelėkite archyvą, pasirinkite „Extract All...“ (liet. „Išskleisti visus...“) ir nurodykite katalogą `C:\bakalauras`.
    - macOS ir Linux: išskleistą katalogą perkelkite į savo namų katalogą.
-
-   Išskleistame kataloge atverkite šio vadovo kopiją naršyklei (`README.html`). Atvėrus vadovą tiesiai iš archyvo, nuorodos neveiks.
 
 2. **Jei „Docker“ dar neturite, [įdiekite ją](gynimas/README.md#docker-diegimas).** „Docker“ paleidžia šešias demonstracijos dalis. Kiekviena veikia atskiroje aplinkoje, vadinamoje konteineriu.
 
@@ -24,10 +24,10 @@ Jei laiko mažai, peržiūrėkite [demonstracijos vadovo paveikslus](gynimas/REA
 
    Linux kompiuteryje programų meniu suraskite terminalą. Atverkite jį ir įvykdykite `sudo systemctl start docker`.
 
-4. **Atverkite terminalą kataloge `gynimas`.** Šį katalogą rasite išskleistame kataloge `programos_kodas_Paulius_Turauskas`.
+4. **Atverkite terminalą kataloge `gynimas`.** Šį katalogą rasite išskleistame kataloge `Bakalauras-recenzentui`.
    - Windows: atverkite katalogą `gynimas`, dešiniuoju pelės klavišu spustelėkite tuščią vietą ir pasirinkite „Open in Terminal“ (liet. „Atidaryti naudojant terminalą“). Jei tokio punkto nėra, lango adreso juostoje įrašykite `powershell` ir paspauskite „Enter“.
    - macOS: „Finder“ lange atverkite katalogą `gynimas`. Kelio juostoje lango apačioje (ji įjungiama meniu „View“, „Show Path Bar“) dešiniuoju pelės klavišu spustelėkite „gynimas“ ir pasirinkite „Open in Terminal“.
-   - Linux kompiuteryje tame pačiame terminale įvykdykite `cd ~/programos_kodas_Paulius_Turauskas/gynimas`.
+   - Linux kompiuteryje tame pačiame terminale įvykdykite `cd ~/Bakalauras-recenzentui/gynimas`.
 
    Terminalo eilutėje turite matyti katalogo pavadinimą `gynimas`.
 
@@ -50,6 +50,7 @@ Toliau peržiūrėkite skydelio puslapius pagal [demonstracijos vadovą](gynimas
 | `failed to connect to the docker API`, `The system cannot find the file specified`, `Cannot connect to the Docker daemon` | „Docker“ dar neveikia. Katalogo nekeiskite, atlikite 3 žingsnį ir komandą pakartokite. |
 | `'docker' is not recognized`, `command not found` | Atverkite naują terminalo langą. Jei nepadeda, atlikite 2 žingsnį. |
 | `no configuration file provided` | Terminalas atvertas kitame kataloge. Pakartokite 4 žingsnį. |
+| Paleisti penki konteineriai, ne šeši | Komanda įvykdyta pagrindiniame kataloge, ne kataloge `gynimas`. Tame pačiame lange įvykdykite `docker compose down -v` ir pakartokite 4 ir 5 žingsnius. |
 
 Kiti pranešimai paaiškinti [klaidų lentelėje](gynimas/README.md#klaidos).
 
@@ -88,6 +89,7 @@ Kodą patogu pradėti skaityti nuo failo [detector.py](anomaly-detector/detector
 
 ## Pastabos
 
+- Šioje šakoje pateikta darbe aprašyta programos versija su demonstracija. Nuolat naudoti skirta versija be demonstracijos yra šakoje [main](https://github.com/0xPaulius/bakalauras/tree/main).
 - Kuo sistema skiriasi nuo kursiniame darbe sukurtos sistemos, parodyta darbo 26 lentelėje.
 - Darbe aprašytos septynios nuolat veikiančios paslaugos, o demonstracijoje jų šešios. Joje nėra paslaugos `alloy-gateway`, nes jos reikia tik kitiems Windows kompiuteriams prijungti.
 - Darbo 12 lentelėje nurodyta „Grafana“ 13.4.0, o čia naudojama 13.4.1, kurioje ištaisytos saugumo spragos.
