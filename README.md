@@ -49,8 +49,8 @@ Toliau peržiūrėkite skydelio puslapius pagal [demonstracijos vadovą](gynimas
 | --- | --- |
 | `failed to connect to the docker API`, `The system cannot find the file specified`, `Cannot connect to the Docker daemon` | „Docker“ dar neveikia. Katalogo nekeiskite, atlikite 3 žingsnį ir komandą pakartokite. |
 | `'docker' is not recognized`, `command not found` | Atverkite naują terminalo langą. Jei nepadeda, atlikite 2 žingsnį. |
-| `no configuration file provided` | Terminalas atvertas kitame kataloge. Pakartokite 4 žingsnį. |
-| Paleisti penki konteineriai, ne šeši | Komanda įvykdyta pagrindiniame kataloge, ne kataloge `gynimas`. Tame pačiame lange įvykdykite `docker compose down -v` ir pakartokite 4 ir 5 žingsnius. |
+| `no configuration file provided`, `no such service: testai` | Terminalas atvertas kitame kataloge. Pakartokite 4 žingsnį. |
+| Paleisti penki konteineriai, ne šeši, o puslapis neatsiveria | Komanda įvykdyta pagrindiniame kataloge, ne kataloge `gynimas`. Tame pačiame lange įvykdykite `docker compose down -v` ir pakartokite 4 ir 5 žingsnius. |
 
 Kiti pranešimai paaiškinti [klaidų lentelėje](gynimas/README.md#klaidos).
 
