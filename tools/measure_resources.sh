@@ -3,7 +3,7 @@
 # Matuoja RAM/CPU kiekvienam konteineriui + Loki srautų skaičių laikui bėgant,
 # kad būtų galima palyginti sistemos apkrovą be Windows/Sysmon telemetrijos ir su ja.
 #
-#   tools/measure_resources.sh                         # 60 x 10s = 10 min į resources-<ts>.csv
+#   tools/measure_resources.sh                         # 10 min, maždaug kas 12 s (apie 50 matavimų), į resources-<ts>.csv
 #   DURATION=1800 INTERVAL=15 OUT=full.csv tools/measure_resources.sh
 #
 # Palyginimui: paleiskite be Windows kompiuterių, po to su `--profile endpoints` ir Windows VM.
@@ -18,7 +18,7 @@ PROJECT="${COMPOSE_PROJECT_NAME:-kursinis}"
 
 echo "timestamp,container,cpu_pct,mem_used_mb,mem_pct,loki_streams" > "$OUT"
 end=$(( $(date +%s) + DURATION ))
-echo "[*] Matuojama kas ${INTERVAL}s iki $(date -d "@$end" 2>/dev/null || echo "+${DURATION}s") -> $OUT"
+echo "[*] Matuojama su ${INTERVAL} s pertrauka iki $(date -d "@$end" 2>/dev/null || echo "+${DURATION}s") -> $OUT"
 
 while [ "$(date +%s)" -lt "$end" ]; do
   ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -43,5 +43,5 @@ while [ "$(date +%s)" -lt "$end" ]; do
   sleep "$INTERVAL"
 done
 echo "[OK] $OUT"
-echo "Vidurkis MB pagal konteinerį:"
-awk -F',' 'NR>1 {s[$2]+=$4; n[$2]++} END {for (c in s) printf "  %-22s %8.1f MB\n", c, s[c]/n[c]}' "$OUT" | sort
+echo "Atminties vidurkis, MiB:"
+awk -F',' 'NR>1 {s[$2]+=$4; n[$2]++} END {for (c in s) printf "  %-22s %8.1f MiB\n", c, s[c]/n[c]}' "$OUT" | sort

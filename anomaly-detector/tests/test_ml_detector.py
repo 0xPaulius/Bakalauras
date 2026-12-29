@@ -73,23 +73,29 @@ def test_ip_feature_query_filters_lines_without_ip():
 def test_online_mode_retrains_every_call():
     det = MLDetector(FakeMetricLoki({"srv-1": _host(5)}), state_dir=None)
     det.training_mode = "online"
+    fits, fit = [], det.model.fit
+    det.model.fit = lambda samples: fits.append(len(samples)) or fit(samples)
     for i in range(25):
         det.detect(now=T0 + datetime.timedelta(minutes=5 * i))
     assert det.is_trained and not det.frozen
     assert len(det.training_data) == 25
+    assert fits == [20, 21, 22, 23, 24, 25]
 
 
-def test_frozen_mode_stops_learning_when_buffer_full():
+def test_frozen_mode_stops_learning_when_buffer_full(caplog):
     from collections import deque
+
+    caplog.set_level("INFO")
 
     det = MLDetector(FakeMetricLoki({"srv-1": _host(5), "srv-2": _host(7)}), state_dir=None)
     det.training_mode = "frozen"
-    det.training_data = deque(maxlen=20)
-    for i in range(9):
+    det.training_data = deque(maxlen=24)
+    for i in range(11):
         det.detect(now=T0 + datetime.timedelta(minutes=5 * i))
-    assert not det.is_trained                    # 18 < 20 — dar renkama
-    det.detect(now=T0 + datetime.timedelta(minutes=45))
+    assert not det.is_trained and "renka duomenis: 22/24" in caplog.text
+    det.detect(now=T0 + datetime.timedelta(minutes=55))
     assert det.is_trained and det.frozen
     snapshot = list(det.training_data)
-    det.detect(now=T0 + datetime.timedelta(minutes=50))
+    det.loki.per_host = {"srv-1": _host(50), "srv-2": _host(70)}   # tie patys kiekiai pokyčio neparodytų
+    det.detect(now=T0 + datetime.timedelta(minutes=60))
     assert list(det.training_data) == snapshot   # užfiksuotas — nebekaupia

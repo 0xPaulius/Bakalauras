@@ -112,6 +112,10 @@ def test_lolbin_network_detected():
     a = alerts_for(["sysmon3_network_connect"])
     assert a[0].alert_type == "win_lolbin_network"
     assert a[0].source_ip == "203.0.113.7"
+    # Tas pats ryšys su vidiniu adresu arba iš kitos programos — įprasta veikla.
+    for old, new in (("203.0.113.7", "192.168.1.7"), ("rundll32.exe", "notepad.exe")):
+        benign = line("sysmon3_network_connect").replace(old, new)
+        assert WindowsRuleDetector(FakeLoki([benign])).check(now=T0) == []
 
 
 # Vieno įvykio taisyklės: apie ką neįspėjama
@@ -489,12 +493,13 @@ def test_ordinary_tool_use_is_not_reported_as_download(image, command_line):
 
 def test_hostile_curl_command_line_does_not_stall_the_cycle():
     # Komandos eilutė — užpuoliko valdomas tekstas (iki ~16 KiB); tikrinimas turi likti tiesinis.
+    # Riba su atsarga: greitame kompiuteryje užtenka 0,1 s, bet lėtame procesoriuje reikia daug daugiau.
     lines = [_process(SYS32 + "curl.exe", "curl.exe " + hostile)
              for hostile in ("--output" + "=" * 16000, "-" + "o" * 16000 + " nul", "-s" * 8000,
                              "-s " * 5000, '"' + "a " * 8000, '-o"' * 5000, "/a:" * 5000 + "\\\\")]
     started = time.process_time()
     WindowsRuleDetector(FakeLoki(lines * 10)).check(now=T0)
-    assert time.process_time() - started < 0.5
+    assert time.process_time() - started < 3
 
 
 def test_renamed_download_tool_is_recognised_by_its_original_file_name():

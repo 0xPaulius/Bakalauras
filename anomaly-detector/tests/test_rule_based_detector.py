@@ -75,11 +75,12 @@ def test_ssh_bruteforce_per_ip_aggregation():
                             "Failed publickey for root from 10.0.0.7 port 40000 ssh2: ED25519-CERT SHA256:x ID ")
               for end in ("", " [preauth]") for _ in range(SSH_BRUTE_THRESHOLD)]
     # rsyslog palieka tarpą žinutės pradžioje, o pasikartojančias eilutes sutraukia.
-    lines += [_entry(f"{sshd} {start}Failed password for root from 10.0.0.8 port {p} ssh2{end}")
-              for p in range(SSH_BRUTE_THRESHOLD) for start, end in (("", ""), ("message repeated 2 times: [ ", "]"))]
+    lines += [_entry(f"{sshd} {start}Failed password for root from {ip} port {p} ssh2{end}")
+              for p in range(SSH_BRUTE_THRESHOLD)
+              for ip, start, end in (("10.0.0.8", "", ""), ("10.0.0.9", "message repeated 2 times: [ ", "]"))]
     alerts = RuleBasedDetector(FakeLokiClient(lines)).check_ssh_bruteforce()
     ips = {a.source_ip for a in alerts}
-    assert ips == {"10.0.0.5", "10.0.0.6", "fe80::1%eth0", "10.0.0.7", "10.0.0.8"}
+    assert ips == {"10.0.0.5", "10.0.0.6", "fe80::1%eth0", "10.0.0.7", "10.0.0.8", "10.0.0.9"}
 
 
 def test_invalid_user_scan_triggers_on_distinct_usernames():

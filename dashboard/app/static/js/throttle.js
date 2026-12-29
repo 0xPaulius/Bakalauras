@@ -3,6 +3,10 @@
 //   run()     — iš karto (pvz., atidarius puslapį); laukiantį atidėtą paleidimą atšaukia.
 // Laikrodį galima pakeisti testuose.
 
+// SSE įvykis siunčiamas tik pasikeitus duomenims, todėl lango viduje gautas įvykis atidedamas, o ne
+// atmetamas: pakeitimas matomas maždaug per 15 s (SSE ciklas – 5 s, įrenginių – 15 s, langas – 10 s).
+export const REFRESH_MS = 10 * 1000;
+
 export function trailingThrottle(fn, ms, {
   now = () => Date.now(),
   setTimer = (cb, delay) => setTimeout(cb, delay),

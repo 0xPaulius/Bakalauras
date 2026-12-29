@@ -35,9 +35,11 @@ def _seed(det: StatisticalDetector, values: list[float], step_minutes: int = 10)
 
 
 def test_volume_spike_silent_during_warmup():
-    det = StatisticalDetector(FakeLokiClient(default=10))
-    for i in range(5):
-        assert det.check_log_volume_spike(now=T0 + datetime.timedelta(minutes=i)) == []
+    det = StatisticalDetector(FakeLokiClient())
+    # Šuolis po 80 min.: valanda jau praėjo, bet turimi tik keturi ankstesni matavimai.
+    for i, count in enumerate((10, 12, 9, 11, 1000)):
+        det.loki.default = count
+        assert det.check_log_volume_spike(now=T0 + datetime.timedelta(minutes=20 * i)) == []
     assert len(det.baseline_history) == 5
 
 

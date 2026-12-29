@@ -132,6 +132,11 @@ REAL_ADD_USER = (
     "type=ADD_USER msg=audit(1729501300.101:830): pid=4300 uid=0 auid=1000 ses=3 subj=unconfined "
     "msg='op=add-user acct=\"backdoor\" exe=\"/usr/sbin/useradd\" hostname=web-01 addr=? "
     "terminal=pts/0 res=success'")
+# Tas pats „useradd -m“ įrašo ir namų katalogo sukūrimą: paskyros vardo šiame įraše nėra.
+REAL_ADD_HOME_DIR = (
+    "type=USER_MGMT msg=audit(1729501300.161:831): pid=4300 uid=0 auid=1000 ses=3 subj=unconfined "
+    "msg='op=add-home-dir id=1001 exe=\"/usr/sbin/useradd\" hostname=web-01 addr=? "
+    "terminal=pts/0 res=success'")
 REAL_EXECVE = ('type=EXECVE msg=audit(1729501400.202:840): argc=5 a0="nc" a1="-e" a2="/bin/sh" '
                'a3="10.0.0.9" a4="4444"')
 
@@ -169,7 +174,7 @@ def test_real_sudo_failures_detected(job, form):
 
 @pytest.mark.parametrize("job, form", ROUTES)
 def test_real_account_creation_detected(job, form):
-    alerts = _check_real([REAL_ADD_USER], job, form)
+    alerts = _check_real([REAL_ADD_USER, REAL_ADD_HOME_DIR], job, form)
     assert [a.alert_type for a in alerts] == ["linux_account_created"]
     assert alerts[0].details["acct"] == "backdoor"
 

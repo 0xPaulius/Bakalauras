@@ -5,7 +5,7 @@ import { state } from "../state.js";
 import { alertExpl, alertTitle, t } from "../i18n.js";
 import { alertRow, sevBadge } from "../alert-dialog.js";
 import { alertsPerInterval, alertMatchesDevice, worstSeverity } from "../alert-window.js";
-import { filteredAlerts, updateSearchUI } from "../shell.js";
+import { filteredAlerts, shownAlerts, updateSearchUI } from "../shell.js";
 import { applyAxes, timeLabels, forget, themeOptions, token, track } from "../charts.js";
 import { logLineClass, numFmt } from "../format.js";
 import { fillDeviceSelect } from "./device-meta.js";
@@ -40,9 +40,11 @@ export function renderPulseChart() {
 
   const host = state.trafficHost;
   const device = state.devices.find(d => d.hostname === host);
-  const alerts = filteredAlerts().filter(a => !host || alertMatchesDevice(a, device || { hostname: host }));
+  // Grafike žymimi visi įkelti įspėjimai, ne tik 20 naujausių, kaip lentelėje.
+  const alerts = filteredAlerts(state.windowAlerts)
+    .filter(a => !host || alertMatchesDevice(a, device || { hostname: host }));
   const alertCounts = alertsPerInterval(pts, state.stepSeconds, alerts);
-  const scope = [device?.name || host || t("dev_all"), t("chart_step")(state.stepSeconds / 60)];
+  const scope = [device?.name || host || t("dev_all"), t("chart_step")(state.stepSeconds / 60).toLowerCase()];
   setText("pulse-scope", scope.join(", "));
 
   const labels = timeLabels(pts, state.lang);
@@ -111,7 +113,8 @@ function renderAlertTypes() {
   tbody.textContent = "";
 
   const alerts = filteredAlerts();
-  setText("alert-types-scope", alerts.length ? t("cards_scope")(alerts.length) : "");
+  const total = shownAlerts().length;   // ieškant — iš kiek įspėjimų ieškota, o ne kiek rasta
+  setText("alert-types-scope", total ? t("cards_scope")(total) : "");
   const byType = {};
   for (const a of alerts) (byType[a.alert_type] = byType[a.alert_type] || []).push(a);
   const types = Object.entries(byType).sort((a, b) => b[1].length - a[1].length);

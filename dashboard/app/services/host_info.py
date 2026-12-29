@@ -63,7 +63,7 @@ class HostInfo:
 
         pretty = _parse_pretty_name(_read(os.path.join(self._base_dir, "os-release")))
         kernel = _parse_kernel(_read(os.path.join(self._base_dir, "version")))
-        version = " · ".join(p for p in (pretty, kernel) if p) or "Linux"
+        version = ", ".join(p for p in (pretty, kernel) if p) or "Linux"
 
         self._cached = {"hostname": hostname, "os": "linux", "os_version": version}
         logger.info("Savo serveris atpažintas: %s (%s)", hostname, version)

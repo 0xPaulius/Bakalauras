@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Eksportuoja gyvo lab paleidimo laiko langą iš veikiančio Loki ir paruošia jį
-atkartojamam vertinimui per loki-eval (atkartojamas RQ1/RQ2 scoringas be VM).
+atkartojamam vertinimui per loki-eval (RQ1/RQ2 metrikos perskaičiuojamos be VM).
 
 Žingsniai:
   1. perskaito ground_truth.json (lab/collect_ground_truth.py);
@@ -350,11 +350,11 @@ def _write_outputs(args: argparse.Namespace, start: datetime.datetime, end: date
     out_dir = Path(args.results) / args.dataset
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "meta.json").write_text(json.dumps(meta, indent=1))
-    print(f"{args.dataset}: {len(rows)} įrašų ({sent} į loki-eval), {len(intervals)} intervalai -> "
+    print(f"{args.dataset}: įrašai: {len(rows)} (į loki-eval: {sent}), intervalai: {len(intervals)} -> "
           f"{out_dir / 'meta.json'}")
     for job, cov in meta["coverage"].items():
         warn = "  <- ilga pertrauka: patikrinkite agentą" if cov["max_gap_s"] > GAP_WARN_S else ""
-        print(f"  {job}: {cov['events']} įrašų, didžiausia pertrauka {cov['max_gap_s'] / 60:.1f} min{warn}")
+        print(f"  {job}: įrašai: {cov['events']}, didžiausia pertrauka {cov['max_gap_s'] / 60:.1f} min{warn}")
     print(f"Toliau: docker compose --profile eval run --rm evaluator run --dataset {args.dataset} "
           f"--run-id lab --step 5, po to ... score --dataset {args.dataset} --run-id lab")
 

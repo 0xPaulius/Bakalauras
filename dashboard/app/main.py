@@ -125,6 +125,7 @@ async def _stop(task: asyncio.Task | None) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     auth.get_user_store()   # be pirmojo administratoriaus skydelis nepaleidžiamas
+    auth._secret()          # vienu metu gautos pirmosios užklausos nesukurtų kelių skirtingų raktų
     async with httpx.AsyncClient() as client:
         demo_mode = SYNTHETIC_TRAFFIC and os.getenv("DEMO_ON_START") == "true"
         _create_services(app, client, demo_mode)
@@ -154,8 +155,8 @@ async def lifespan(app: FastAPI):
 ENABLE_DOCS = os.getenv("DASHBOARD_API_DOCS", "false").lower() == "true"
 
 app = FastAPI(
-    title="Stebėjimo pultas",
-    description="Žurnalų analizės sistemos stebėjimo pultas",
+    title="Valdymo skydelis",
+    description="Žurnalų analizės sistemos valdymo skydelis",
     version="1.0.0",
     lifespan=lifespan,
     docs_url="/api/docs" if ENABLE_DOCS else None,

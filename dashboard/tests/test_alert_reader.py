@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from app.services.alert_reader import _TRANSLATIONS, _alert_id, _make_alert_item
+from app.services.notifier import Notifier
 
 I18N = Path(__file__).resolve().parents[1] / "app" / "static" / "js" / "i18n.js"
 CATALOG_PY = Path(__file__).resolve().parents[2] / "anomaly-detector" / "attack_catalog.py"
@@ -35,8 +36,11 @@ def _raw(alert_type: str, samples: list, method: str = "rule", **extra) -> dict:
 
 @pytest.mark.parametrize("alert_type", ["win_failed_logon_bruteforce", "win_password_spray"])
 def test_windows_logon_alert_names_the_attacked_computer(alert_type):
-    item = _make_alert_item(_raw(alert_type, [_win_line("DESKTOP-2PBNCEJ"), _win_line("DESKTOP-2PBNCEJ")]))
-    assert item.source_host == "DESKTOP-2PBNCEJ"
+    raw = _raw(alert_type, [_win_line("DESKTOP-2PBNCEJ"), _win_line("DESKTOP-2PBNCEJ")])
+    for address in ("-", "unknown"):   # Windows šaltinio adreso neįrašė
+        item = _make_alert_item({**raw, "source_ip": address})
+        assert (item.source_ip, item.source_host) == ("", "DESKTOP-2PBNCEJ")
+        assert Notifier._format(item) == f"[MEDIUM] {item.title} — DESKTOP-2PBNCEJ"
 
 
 def test_distinct_computers_keep_their_order_and_are_capped():

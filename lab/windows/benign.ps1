@@ -1,9 +1,9 @@
 ﻿<#
 .SYNOPSIS
-  Gerybinė darbo vietos veikla be atakų — klaidingai teigiamų (FPR) matavimui.
+  Įprasta darbo vietos veikla be atakų klaidingai teigiamų atvejų daliai (FPR) matuoti.
 
 .DESCRIPTION
-  Generuoja normalius procesus ir failų operacijas (Sysmon 1/11) bei teisėtus
+  Generuoja normalius procesus (Sysmon 1), failų operacijas bei teisėtus
   PowerShell scenarijus (4104). Jokių žvalgybos komandų, LOLBin tinklo jungčių
   ar įtartinų scenarijų. Paleidžiama darbo vietoje 24–48 val. trukmės stebėjimui be atakų.
 
@@ -20,7 +20,7 @@ $ErrorActionPreference = "Continue"
 $work = Join-Path $env:TEMP "bakalauras-benign"
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 $deadline = (Get-Date).AddSeconds($DurationSeconds)
-Write-Host "[*] Gerybinė veikla iki $deadline" -ForegroundColor Cyan
+Write-Host "[*] Įprasta veikla iki $deadline" -ForegroundColor Cyan
 
 # Kasdienės veiklos veiksmai, ne žvalgyba; naują procesą (Sysmon 1) sukuria tik Notepad
 $benignProcs = @(
@@ -46,4 +46,4 @@ while ((Get-Date) -lt $deadline) {
 
     Start-Sleep -Seconds (Get-Random -Minimum $MinGapSeconds -Maximum $MaxGapSeconds)
 }
-Write-Host "[OK] Gerybinės veiklos langas baigtas." -ForegroundColor Green
+Write-Host "[OK] Įprastos veiklos langas baigtas." -ForegroundColor Green

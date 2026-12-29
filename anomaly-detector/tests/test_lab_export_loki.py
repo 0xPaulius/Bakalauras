@@ -93,7 +93,7 @@ def test_fetch_keeps_the_same_line_under_two_jobs(monkeypatch):
 def test_fetch_returns_one_copy_of_a_row(monkeypatch):
     rows = [(_ns(60), {"job": "windows", "channel": "Security"}, '{"eventRecordID":1}')]
 
-    assert _fetch(monkeypatch, rows) == rows
+    assert _fetch(monkeypatch, rows * 2) == rows
 
 
 def test_fetch_loses_nothing_when_a_slice_is_cut_at_the_limit(monkeypatch):

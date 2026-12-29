@@ -12,6 +12,7 @@ VENDORED = {"tailwind.min.js", "chart.min.js"}
 
 INLINE_HANDLER = re.compile(r"\son[a-z]+\s*=", re.IGNORECASE)
 SCRIPT_TAG = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.IGNORECASE | re.DOTALL)
+FONT_START = {("ttf", "truetype"): b"\0\1\0\0", ("woff2", "woff2"): b"wOF2"}   # pirmieji failo baitai
 IMPORT_FROM = re.compile(r"""^\s*import\s[^'"]*['"](\.{1,2}/[^'"]+)['"]""", re.MULTILINE)
 
 
@@ -30,10 +31,18 @@ def test_html_has_no_inline_scripts():
             assert "src=" in attrs and not body.strip(), f"{page.name}: inline <script>"
 
 
-def test_module_imports_resolve():
+def test_module_imports_and_fonts_resolve():
     for module in _own_modules():
         for target in IMPORT_FROM.findall(module.read_text(encoding="utf-8")):
             assert (module.parent / target).resolve().is_file(), f"{module.name} -> {target}"
+    # Šriftų failai yra, jų licencijos nurodytos, o turinys atitinka plėtinį ir format(...).
+    font_css = (STATIC / "fonts" / "fonts.css").read_text(encoding="utf-8")
+    licences = (STATIC / "LICENSES.txt").read_text(encoding="utf-8")
+    fonts = re.findall(r"url\(/static/(fonts/\w+\.(\w+))\) format\('(\w+)'\)", font_css)
+    present = {f"fonts/{p.name}" for p in (STATIC / "fonts").iterdir() if p.suffix in {".ttf", ".woff2"}}
+    assert {name for name, *_ in fonts} == present
+    for name, extension, declared in fonts:
+        assert name in licences and FONT_START[(extension, declared)] == (STATIC / name).read_bytes()[:4], name
 
 
 I18N_JS = STATIC / "js" / "i18n.js"
@@ -104,7 +113,8 @@ def test_login_page_is_translated():
     assert 'id="lang-btn"' in page
     login_js = (STATIC / "js" / "login.js").read_text(encoding="utf-8")
     assert re.search(r"""^import \{[^}]*\bapplyLabels\b[^}]*\} from "\./i18n\.js";""", login_js, re.MULTILINE)
-    code = re.sub(r"/\*.*?\*/|//.*$", "", login_js, flags=re.MULTILINE | re.DOTALL)   # be komentarų
+    code = _without_comments(STATIC / "js" / "login.js")
+    assert "addEventListener" in code
     assert not re.search(r"[ąčęėįšųūžĄČĘĖĮŠŲŪŽ]", code), "login.js: lietuviškas tekstas ne žodyne"
     assert not re.search(r"""textContent\s*=\s*["'`]""", code), "login.js: tekstas ne per t()"
 
@@ -115,7 +125,7 @@ APP = STATIC.parent
 # 401 detail nerodomas niekur (klientas grąžina į prisijungimą).
 HEALTH_SOURCE = APP / "services" / "health_checker.py"
 ERROR_SOURCES = [APP / "services" / "device_registry.py", APP / "dependencies.py",
-                 APP / "routers" / "notifications.py"]
+                 APP / "routers" / "notifications.py", APP / "routers" / "devices.py"]
 
 
 def _call_name(call: ast.Call) -> str:
@@ -217,12 +227,8 @@ def test_ui_has_no_template_decoration():
 
 def test_ui_copy_has_no_two_word_sentences():
     for path in UI_TEXT_SOURCES:
-        code = _without_comments(path) if path.suffix == ".js" else path.read_text(encoding="utf-8")
-        literals = re.findall(r'"((?:[^"\\\n]|\\.)*)"', code)
-        if path.suffix == ".py":
-            # Ilgi tekstai alert_reader.py sujungti iš kelių eilučių literalų: tikrinamas visas tekstas.
-            literals = [" ".join(re.findall(r'"([^"\n]*)"', block))
-                        for block in re.findall(r"\((\s*\"[^)]*)\)", code)]
+        literals = (_python_literals(path) if path.suffix == ".py"
+                    else re.findall(r'"((?:[^"\\\n]|\\.)*)"', _without_comments(path)))
         for literal in literals:
             sentences = [s.strip() for s in SENTENCE_END.split(ABBREVIATION.sub(r"\1", literal)) if s.strip()]
             if len(sentences) < 2:

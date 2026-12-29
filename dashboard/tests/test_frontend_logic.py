@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -66,10 +67,13 @@ assert.equal(detailLabel("users"), "Naudotojai");
 assert.deepEqual(Object.keys(I18N.lt.detail_labels).sort(), Object.keys(I18N.en.detail_labels).sort());
 const { formatDetailValue } = await import("./js/format.js");
 assert.equal(formatDetailValue({log_count: 7}), "Įrašų skaičius: 7");
+assert.equal(formatDetailValue({z_score: 4.27}), "z balas: 4,27");
 assert.equal(t("cards_scope")(20), "iš 20 naujausių");
 assert.equal(t("cards_scope")(1), "iš 1 naujausio");
 assert.equal(t("cards_scope")(21), "iš 21 naujausio");
 assert.equal(t("cards_scope")(11), "iš 11 naujausių");
+assert.equal(t("hr_ago")(3), "prieš 3 val.");
+assert.equal(t("day_ago")(2), "prieš 2 d.");
 // Serverio tekstai (sistemos būklė, API klaidos): lietuviškoje sąsajoje nekeičiami, angliškoje verčiami,
 // o nežinomi rodomi nepakeisti
 const loki = { name: "loki", label: "Žurnalų saugykla (Loki)" };
@@ -78,6 +82,8 @@ assert.equal(serviceLabel(loki), "Žurnalų saugykla (Loki)");
 state.lang = "en";
 assert.equal(serverText("Veikia normaliai"), "Running normally");
 assert.equal(t("info_hostname_label"), "Hostname");
+// Taip rodoma ir tada, kai neveikia vienas komponentas, todėl ne „Down“
+assert.equal(t("health_critical"), "System fault");
 assert.equal(detailLabel("attempts"), "Attempts");
 assert.equal(detailLabel("users"), "Users");
 assert.equal(serverText("Neteisingas IPv4 adresas"), "Invalid IPv4 address");
@@ -85,7 +91,7 @@ assert.equal(serverText("Netikėtas atsakymas (503)"), "Unexpected response (503
 assert.equal(serverText("Telemetrijos negaunama — paskutinė gauta prieš 40 min"), "No telemetry — last received 40 min ago");
 assert.equal(serverText("Telemetrijos negaunama — paskutinė gauta prieš 3 val."), "No telemetry — last received 3 h ago");
 assert.equal(serverText("Telemetrijos negaunama — paskutinė gauta prieš 2 d."), "No telemetry — last received 2 d ago");
-assert.equal(serverText("Neatsako — paskutinis gyvybės signalas prieš 7 min"), "Not responding — last heartbeat 7 min ago");
+assert.equal(serverText("Neatsako — paskutinis gyvybės ženklas prieš 7 min"), "Not responding — last heartbeat 7 min ago");
 assert.equal(serverText("Nepavyko išsiųsti bandomojo pranešimo (HTTP 404)"), "Could not send the test notification (HTTP 404)");
 for (const raw of ["HTTP 500", "", "constructor", "toString", "__proto__"]) assert.equal(serverText(raw), raw);
 assert.equal(serviceLabel(loki), "Log storage (Loki)");
@@ -114,6 +120,23 @@ assert.deepEqual(visibleDevices(devs).map(d => d.name), ["Šis serveris", "DESKT
 state.showOfflineDevices = true;
 assert.equal(visibleDevices(devs).at(-1).name, "Web serveris");
 assert.equal(visibleDevices(devs).length, 5);
+
+// Paieška randa ir rodomą pavojaus lygio pavadinimą; grafikui imami visi įkelti įspėjimai, lentelei — naujausi
+const { filteredAlerts } = await import("./js/shell.js");
+state.windowAlerts = ["critical", "medium", "critical"].map(s => rule(s, -1, { alert_type: "ssh_bruteforce" }));
+state.alerts = state.windowAlerts.slice(0, 2);
+state.lang = "lt";
+state.search = "kritinis";
+assert.equal(filteredAlerts().length, 1);
+assert.equal(filteredAlerts(state.windowAlerts).length, 2);
+state.search = "";
+state.lang = "en";
+
+// Kompiuterio prijungimo instrukcija pagal įrenginio tipą: serveriui tinka Linux, maršrutizatoriui jos nėra
+const { OS_META } = await import("./js/pages/device-meta.js");
+assert.deepEqual(Object.entries(OS_META).map(([os, meta]) => [os, meta.tutorial]),
+                 [["macos", "macos"], ["windows", "windows"], ["linux", "linux"],
+                  ["router", undefined], ["server", "linux"], ["unknown", undefined]]);
 
 const { renderMetrics } = await import("./js/pages/overview.js");
 const fields = {};
@@ -172,6 +195,177 @@ fast.request(); fast.request();
 await new Promise(r => setTimeout(r, 120));
 assert.equal(real.length, 2);
 assert.ok(real[1] - real[0] >= 45, `${real[1] - real[0]} ms`);
+console.log("OK");
+"""
+
+
+# Tikras main.js su netikru laikrodžiu, puslapiu, fetch ir SSE: kada po įvykio prašoma naujų duomenų.
+LIVE_SCRIPT = r"""
+import assert from "node:assert/strict";
+const any = new Proxy(function () {}, {
+  get: (_, name) => name === "then" || name === "firstChild" ? undefined
+    : name === Symbol.toPrimitive ? () => "" : name === Symbol.iterator ? function* () {} : any,
+  set: () => true, apply: () => any, construct: () => any,
+});
+const store = { getItem: key => key === "auth_token" ? "ZETONAS" : null, setItem() {}, removeItem() {} };
+globalThis.sessionStorage = store;
+globalThis.localStorage = store;
+globalThis.location = { hash: "#anomalies", hostname: "localhost" };
+let hashChanged;
+globalThis.window = { location, scrollTo() {}, addEventListener: (name, fn) => { if (name === "hashchange") hashChanged = fn; } };
+const found = { textContent: "", classList: any };
+globalThis.document = { getElementById: id => id === "search-count" ? found : any, querySelector: () => null,
+                        querySelectorAll: () => [], createElement: () => any, createElementNS: () => any, addEventListener() {},
+                        documentElement: any, body: any, visibilityState: "visible" };
+globalThis.getComputedStyle = () => any;
+globalThis.Chart = any;
+
+const start = Date.parse("2026-11-03T10:30:00Z");
+let seconds = 0;
+const timers = new Map();
+Date.now = () => start + seconds * 1000;
+globalThis.setTimeout = (fn, ms = 0) => { timers.set(timers.size + 1, { fn, at: Date.now() + ms, done: false }); return timers.size; };
+globalThis.clearTimeout = id => { if (timers.has(id)) timers.get(id).done = true; };
+globalThis.setInterval = () => 0;
+const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); };
+async function until(second) {
+  seconds = second;
+  for (const timer of [...timers.values()]) if (!timer.done && timer.at <= Date.now()) { timer.done = true; timer.fn(); }
+  await settle();
+}
+
+const asked = [];
+const answers = { "/api/health/status": { demo_mode: false, overall: "ok", services: [] }, "/api/stream/ticket": { ticket: "raktas" },
+                  "/api/devices/self/details": { status: null, history: [], activity: [], alerts: [] } };
+globalThis.fetch = async url => {
+  asked.push([url.split("?")[0], seconds]);
+  return { status: 200, ok: true, json: async () => answers[url] ?? { points: [], lines: [], alerts: [], devices: [], step_seconds: 900 } };
+};
+const times = url => asked.filter(([path]) => path === url).map(([, second]) => second);
+let source;
+globalThis.EventSource = class {
+  constructor() { this.on = {}; source = this; }
+  addEventListener(name, fn) { this.on[name] = data => fn({ data: JSON.stringify(data) }); }
+};
+
+await import("./js/main.js");
+await settle();
+await until(1);
+source.on.traffic({ total: 1 });                         // pirmas įvykis — iš karto
+await settle();
+assert.equal(times("/api/traffic/history").at(-1), 1);
+assert.equal(times("/api/traffic/logs").at(-1), 1);
+await until(8);
+source.on.traffic({ total: 2 });                         // toliau tinkle tylu, kito įvykio nebus
+for (let second = 9; second <= 18; second++) await until(second);
+assert.equal(times("/api/traffic/history").at(-1), 11);  // atidėta iki lango pabaigos, neprarasta
+assert.equal(times("/api/traffic/logs").at(-1), 11);
+
+location.hash = "#devices/self";
+await until(20);
+hashChanged();
+await settle();
+await until(25);
+source.on.devices({ devices: [], collector: null });
+for (let second = 26; second <= 35; second++) await until(second);
+assert.deepEqual(times("/api/devices/self/details"), [20, 30]);
+await until(41);
+source.on.devices({ devices: [], collector: null });     // po lango — vėl iš karto
+await until(42);
+source.on.devices({ devices: [], collector: null });
+location.hash = "#dashboard";                            // išėjus iš puslapio atidėta užklausa nesiunčiama
+hashChanged();
+await until(60);
+assert.deepEqual(times("/api/devices/self/details"), [20, 30, 41]);
+
+// Po atakos tinkle tylu, srauto įvykio nėra: kad grafike atsirastų raudonas taškas, istorijos prašoma ir gavus įspėjimą.
+await until(80);
+source.on.alerts({ alerts: [] });
+await settle();
+assert.equal(times("/api/traffic/history").at(-1), 80);
+
+// Skaičius prie paieškos lauko visada yra atidaryto puslapio rezultatų skaičius.
+const { state } = await import("./js/state.js");
+state.devices = [{ name: "Web serveris", source: "registered", online: true, hostname: "web-server-01" }];
+state.search = "web";
+for (const [page, shown] of [["anomalies", "0 rezultatų"], ["devices", "1 rezultatas"]]) {
+  location.hash = "#" + page;
+  hashChanged();
+  assert.equal(found.textContent, shown);
+}
+console.log("OK");
+"""
+
+
+# Tikri puslapių moduliai su paprastais elementais, kurie įsimena tekstą: kas rodoma lentelėse ir languose.
+PAGES_SCRIPT = r"""
+import assert from "node:assert/strict";
+class Elem {
+  constructor() {
+    Object.assign(this, { own: "", kids: [], on: {}, style: {}, dataset: {}, value: "" });
+    this.classList = { add() {}, remove() {}, toggle() {} };
+  }
+  get textContent() { return [this.own, ...this.kids.map(kid => kid.textContent)].filter(Boolean).join(" "); }
+  set textContent(text) { this.own = String(text); this.kids = []; }
+  get parentElement() { return new Elem(); }
+  append(...kids) { this.kids.push(...kids.map(kid => kid instanceof Elem ? kid : Object.assign(new Elem(), { own: kid }))); }
+  appendChild(kid) { this.kids.push(kid); return kid; }
+  replaceChildren(...kids) { this.kids = kids; }
+  querySelectorAll() { return []; }
+  closest() { return new Elem(); }
+  setAttribute() {}
+  addEventListener(name, fn) { this.on[name] = fn; }
+  titled(title) { return this.title === title ? this : this.kids.map(kid => kid.titled(title)).find(Boolean); }
+}
+const shown = {};
+globalThis.localStorage = { getItem: () => null, setItem: () => {} };
+globalThis.window = { location: { hostname: "localhost" } };
+globalThis.getComputedStyle = () => ({ getPropertyValue: () => "#000000" });
+globalThis.document = { getElementById: id => shown[id] ??= new Elem(), querySelectorAll: () => [], documentElement: new Elem(),
+                        createElement: () => new Elem(), createElementNS: () => new Elem() };
+const { state } = await import("./js/state.js");
+const { t } = await import("./js/i18n.js");
+const devicesPage = await import("./js/pages/devices.js");
+const { renderDeviceDetail } = await import("./js/pages/device-detail.js");
+const anomaliesPage = await import("./js/pages/anomalies.js");
+
+// Kol įrenginių nėra, žemėlapis ir lentelė pataria tą patį: demonstracijoje kolektoriaus 514 prievado nėra.
+state.page = "devices";
+for (const [demo, advice] of [[true, t("demo_empty")], [false, t("map_empty")]]) {
+  state.health = { demo_mode: demo };
+  devicesPage.render();
+  assert.equal(shown["device-map-empty"].textContent, advice);
+  assert.equal(shown["devices-tbody"].textContent, advice);
+}
+
+// Instrukcija, atverta iš lentelės, nesako, kad įrenginys ką tik pridėtas.
+state.devices = [{ id: "1", name: "Biuro PC", hostname: "biuro-pc", source: "registered", os: "windows", online: true, logs_5m: 3,
+                   last_seen: null }];
+devicesPage.render();
+shown["devices-tbody"].titled("Instrukcija").on.click();
+assert.equal(shown["device-tut-title-text"].textContent, "Prijungti kompiuterį");
+assert.match(shown["device-tut-intro"].textContent, /Biuro PC/);
+
+// Žemėlapis apima valandą: senesnių įrašų laikas nežinomas, bet jų galėjo būti. Iš viso įspėjimų gali būti
+// daugiau, nei jų yra atsakyme.
+assert.match(shown["devices-tbody"].textContent, /Per 1 val\. negauta/);
+state.devices = [];
+state.devicesLoaded = true;
+state.deviceKey = state.deviceDetailKey = "senas-pc";
+state.deviceDetail = { status: null, history: [], activity: [], alert_count: 34,
+                       alerts: [{ alert_type: "ssh_bruteforce", severity: "critical", timestamp: "2026-11-03T10:30:00Z" }] };
+renderDeviceDetail();
+assert.match(shown["dd-info"].textContent, /Paskutinis logas Per 1 val\. negauta/);
+assert.match(shown["dd-info"].textContent, /Įspėjimai \(iš viso\) 34$/);
+
+// Ieškant rodoma, iš kiek įspėjimų ieškota, o ne kiek rasta.
+state.page = "anomalies";
+state.alerts = state.windowAlerts = ["critical", "medium"].map(severity =>
+  ({ alert_type: "ssh_bruteforce", severity, timestamp: "2026-11-03T10:30:00Z" }));
+state.search = "kritinis";
+anomaliesPage.render();
+assert.equal(shown["search-count"].textContent, "1 rezultatas");
+assert.equal(shown["alert-types-scope"].textContent, "iš 2 naujausių");
 console.log("OK");
 """
 
@@ -257,23 +451,30 @@ console.log("OK");
 
 
 def _run_node(script: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([NODE, "--input-type=module", "-e", script], cwd=STATIC,
-                          capture_output=True, text=True, timeout=60, check=False)
+    # Senesnė „Node“ versija (pvz., 18 iš „Ubuntu 24.04“) .js failus laiko moduliais tik tada, kai tai
+    # nurodyta faile package.json. Sąsajos kataloge jo nereikia, todėl testams daroma laikina kopija.
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.copytree(STATIC / "js", Path(tmp) / "js")
+        (Path(tmp) / "package.json").write_text('{"type": "module"}', encoding="utf-8")
+        return subprocess.run([NODE, "--input-type=module", "-e", script], cwd=tmp,
+                              capture_output=True, text=True, timeout=60, check=False)
 
 
 @pytest.mark.skipif(NODE is None, reason="Node nėra — frontend logikos testas praleidžiamas")
 def test_alert_window_and_i18n_fallbacks():
-    proc = _run_node(SCRIPT)
-    assert proc.returncode == 0, proc.stderr or proc.stdout
-    assert proc.stdout.strip().endswith("OK")
+    for script in (SCRIPT, PAGES_SCRIPT):
+        proc = _run_node(script)
+        assert proc.returncode == 0, proc.stderr or proc.stdout
+        assert proc.stdout.strip().endswith("OK")
 
 
 @pytest.mark.skipif(NODE is None, reason="Node nėra — frontend logikos testas praleidžiamas")
 def test_trailing_throttle_keeps_the_last_request():
-    # Lango viduje gautas įvykis turi būti atidėtas, ne prarastas (main.js attackCoverageRefresh).
-    proc = _run_node(THROTTLE_SCRIPT)
-    assert proc.returncode == 0, proc.stderr or proc.stdout
-    assert proc.stdout.strip().endswith("OK")
+    # Lango viduje gautas įvykis turi būti atidėtas, ne prarastas: kitaip tyliame tinkle puslapis pasensta.
+    for script in (THROTTLE_SCRIPT, LIVE_SCRIPT):
+        proc = _run_node(script)
+        assert proc.returncode == 0, proc.stderr or proc.stdout
+        assert proc.stdout.strip().endswith("OK")
 
 
 @pytest.mark.skipif(NODE is None, reason="Node nėra — frontend logikos testas praleidžiamas")

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Gerybinė Linux veikla be atakų — klaidingai teigiamų (FPR) matavimui.
+# Įprasta Linux veikla be atakų klaidingai teigiamų atvejų daliai (FPR) matuoti.
 # Generuoja normalius sshd/sudo/cron/paslaugų įvykius, kurie per rsyslog patenka
 # į kolektorių. Paleidžiama taikinyje 24–48 val. trukmės stebėjimui be atakų.
 #
@@ -11,7 +11,7 @@ DURATION="${DURATION:-3600}"
 INTERVAL="${INTERVAL:-15}"
 USERS=("alice" "bob" "deploy")
 end=$(( $(date +%s) + DURATION ))
-echo "[*] Gerybinė veikla ${DURATION}s (kas ~${INTERVAL}s)"
+echo "[*] Įprasta veikla ${DURATION} s (pauzės 1–${INTERVAL} s)"
 
 while [ "$(date +%s)" -lt "$end" ]; do
   u="${USERS[$RANDOM % ${#USERS[@]}]}"
@@ -24,4 +24,4 @@ while [ "$(date +%s)" -lt "$end" ]; do
   esac
   sleep $((RANDOM % INTERVAL + 1))
 done
-echo "[OK] Gerybinės veiklos langas baigtas."
+echo "[OK] Įprastos veiklos langas baigtas."

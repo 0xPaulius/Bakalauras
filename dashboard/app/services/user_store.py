@@ -33,8 +33,9 @@ _SCRYPT_MAXMEM = 2 * 128 * _SCRYPT_N * _SCRYPT_R
 
 
 def _hash_password(password: str, salt: bytes) -> str:
-    dk = hashlib.scrypt(password.encode(), salt=salt, n=_SCRYPT_N, r=_SCRYPT_R, p=_SCRYPT_P,
-                        dklen=_DKLEN, maxmem=_SCRYPT_MAXMEM)
+    # surrogatepass: JSON užklausoje gali būti ženklas, kurio įprasta UTF-8 koduotė užrašyti negali.
+    dk = hashlib.scrypt(password.encode(errors="surrogatepass"), salt=salt, n=_SCRYPT_N, r=_SCRYPT_R,
+                        p=_SCRYPT_P, dklen=_DKLEN, maxmem=_SCRYPT_MAXMEM)
     return dk.hex()
 
 
@@ -118,7 +119,7 @@ class UserStore:
         self._refresh()
         rec = self._users.get(username)
         if not rec:
-            # Vykdome fiktyvų hash, kad atsako laikas neatskleistų ar naudotojas egzistuoja.
+            # Vykdome fiktyvų hash, kad atsako laikas neatskleistų, ar naudotojas egzistuoja.
             _hash_password(password, b"0" * 16)
             return None
         candidate = _hash_password(password, bytes.fromhex(rec["salt"]))

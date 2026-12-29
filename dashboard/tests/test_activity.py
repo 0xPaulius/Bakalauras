@@ -205,9 +205,10 @@ def win_single_quoted(event_id: int, data: dict, channel: str = "Security", **ex
 
 
 @pytest.mark.parametrize("entry, expected", [
-    (win_single_quoted(1, {"Image": "C:\\Windows\\System32\\notepad.exe", "CommandLine": "notepad.exe /A",
+    (win_single_quoted(1, {"Image": "C:\\Windows\\System32\\cmd.exe",
+                           "CommandLine": "cmd.exe /c dir &gt; C:\\a.txt &amp; echo &quot;ok&quot;",
                            "User": "DESKTOP-2PBNCEJ\\Lab"}, channel="Microsoft-Windows-Sysmon/Operational"),
-     ("command", "DESKTOP-2PBNCEJ\\Lab", "notepad.exe: notepad.exe /A")),
+     ("command", "DESKTOP-2PBNCEJ\\Lab", 'cmd.exe: cmd.exe /c dir > C:\\a.txt & echo "ok"')),
     (win_single_quoted(4720, {"TargetUserName": "backdoor", "SubjectUserName": "Lab"}),
      ("account", "backdoor", "User backdoor created by Lab")),
     (win_single_quoted(4104, {"ScriptBlockText": "IEX (New-Object Net.WebClient)"},

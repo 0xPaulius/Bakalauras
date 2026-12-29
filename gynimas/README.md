@@ -76,7 +76,7 @@ Per matavimus mašininio mokymosi sluoksnis dažnai įspėdavo be reikalo (darbo
 
    ![Įspėjimo langas: paaiškinimas, rekomendacija, techninė informacija ir žurnalo eilutės](img/ispejimas.png)
 
-3. **Įrenginiai** (31 ir 33 pav.). Raudonai pažymėti įrenginiai, dėl kurių per pastarąją valandą sukurta įspėjimų. Spustelėkite „Web serveris“ ir peržiūrėkite skiltis „Veiksmai“ ir „Visi logai“.
+3. **Įrenginiai** (31 ir 33 pav.). Raudonai pažymėti įrenginiai, dėl kurių per pastarąją valandą sukurta įspėjimų. Spustelėkite „Web serveris“ ir peržiūrėkite skiltis „Veiksmai“ ir „Visi logai“. Mygtuko „Prijungti kompiuterį“ (darbo 31 ir 32 pav.) demonstracijoje nėra, nes kiti kompiuteriai prie jos nejungiami.
 
    ![Įrenginių puslapis: žemėlapis su keturiais įrenginiais](img/irenginiai.png)
 
@@ -102,11 +102,11 @@ docker compose exec dashboard python -c "import socket; s=socket.socket(type=soc
 
 Terminale komanda nieko neparodo. Maždaug po 10 s puslapyje „Anomalijos“ atsiranda įspėjimas „Bandymas įsilaužti per SSH“ su adresu 198.51.100.77. Sistema įrenginius atpažįsta pagal gautus įrašus, todėl puslapyje „Įrenginiai“ kurį laiką matysite ir `mano-serveris`.
 
-Jei komandą iškart pakartosite, naujo įspėjimo nebus. Dėl to paties adreso ir serverio sistema tokį pat įspėjimą kartoja ne dažniau kaip kas 5 min. (F8 reikalavimas).
+Jei komandą iškart pakartosite, naujo įspėjimo dar nebus. Dėl to paties adreso ir serverio sistema tokį pat įspėjimą kartoja ne dažniau kaip kas 5 min. (F8 reikalavimas).
 
 Dabar patikrinkite, ar keturi bandymai sukels įspėjimą. Kad nereikėtų laukti penkių minučių, komandoje pakeiskite adresą `198.51.100.77` į `198.51.100.78`. Vietoj `range(6)` įrašykite `range(4)` ir įvykdykite pakeistą komandą.
 
-Naujo įspėjimo neturi būti. Taisyklė įspėja, kai per 5 min. iš vieno adreso užfiksuojami bent 5 nesėkmingi bandymai prisijungti.
+Įspėjimo su adresu 198.51.100.78 neturi būti. Taisyklė įspėja, kai per 5 min. iš vieno adreso užfiksuojami bent 5 nesėkmingi bandymai prisijungti.
 
 ## Reikalavimų patikra
 
@@ -140,7 +140,7 @@ Teksto redaktoriumi (pvz., „Notepad“) atverkite kataloge `gynimas` esantį f
 | Tikslas | Ką pakeisti faile | Ką daryti po to |
 | --- | --- | --- |
 | Kiti prievadai | `18080` (skydelis) ir `13000` („Grafana“) | Pakartokite [paleidimo komandą](../README.md#paleidimas). Jei skydelio prievadą pakeitėte į `18081`, naršyklėje atverkite `http://127.0.0.1:18081`. |
-| Kitas slaptažodis | `DASHBOARD_ADMIN_PASSWORD` ir `GF_SECURITY_ADMIN_PASSWORD` reikšmes (naudokite tik raides ir skaitmenis) | **Demonstracijos duomenys bus ištrinti.** Įvykdykite `docker compose down -v` ir pakartokite [paleidimo komandą](../README.md#paleidimas). |
+| Kitas slaptažodis | `DASHBOARD_ADMIN_PASSWORD` ir `GF_SECURITY_ADMIN_PASSWORD` reikšmes (jos turi sutapti, naudokite tik raides ir skaitmenis). Eilutės `name: bakalauras-demo` nekeiskite. | **Demonstracijos duomenys bus ištrinti.** Įvykdykite `docker compose down -v` ir pakartokite [paleidimo komandą](../README.md#paleidimas). |
 
 ## Sustabdymas ir pašalinimas
 

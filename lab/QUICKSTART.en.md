@@ -4,7 +4,7 @@ These notes supplement the experiment protocol in [README.md](README.md) (in Lit
 
 ## 1. Host network
 
-Start libvirt and its default network, in which the host has the address `192.168.122.1`.
+Start libvirt and its default network, in which the host has the address `192.168.122.1`. On Ubuntu and Debian, replace the first command with `sudo systemctl start libvirtd`.
 
 ```bash
 sudo systemctl start virtnetworkd.socket virtqemud.socket virtstoraged.socket
@@ -67,8 +67,8 @@ Continue with [section 2 of README.md](README.md#2-virtualiosios-mašinos).
 
 | Technique | Alert | Raised by |
 |---|---|---|
-| T1136.001 | `win_account_created`, `win_admin_group_add` | Security 4720 (`net user /add`), 4732 (`net localgroup administrators`) |
-| T1098 | `win_account_renamed` | Security 4781 (`Rename-LocalUser`) |
+| T1136.001 | `win_account_created` | Security 4720 (`net user /add`) |
+| T1098 | `win_admin_group_add`, `win_account_renamed` | Security 4732 (`net localgroup administrators`), 4781 (`Rename-LocalUser`) |
 | T1070.001 | `win_audit_log_cleared` | Security 1102 (`wevtutil cl`) |
 | T1059.001 | `win_suspicious_powershell` | PowerShell 4104, encoded commands |
 | T1059.001, T1105 | `win_powershell_download` | PowerShell 4104, download commands such as `iwr` |
@@ -78,7 +78,7 @@ Continue with [section 2 of README.md](README.md#2-virtualiosios-mašinos).
 | T1105 | `win_lolbin_network` | Sysmon 3, a tool such as `certutil` connects to a public IP address |
 | T1105 | `win_download_tool` | Sysmon 1, a LOLBAS download tool with a URL or UNC path, `curl -o`, `finger user@host` |
 | T1110.001, T1110.003 | `win_failed_logon_bruteforce`, `win_password_spray` | Security 4625, at least 5 failures or 5 users from one IP address in 5 min |
-| T1003.001, T1053.005, T1021.001, T1048 | – | No rule, so no alert is expected |
+| T1003.001, T1053.005, T1021.001, T1048 | – | No rule for these techniques. Alerts for other techniques can still appear. |
 
 - Atomic Red Team moved the tests for clearing Windows event logs from T1070.001 to T1685.005. The detector and Table 17 of the thesis use the original ID, T1070.001. The ground truth file lists which tests ran and when. `run-atomics.ps1` automatically records T1070.001 in this file.
 - `win_autostart_registry` ignores only a few programs in protected folders, such as Edge and Defender. It does not cover Winlogon keys (T1547.004).
@@ -102,7 +102,7 @@ During the window:
 
 - Work only in the VM console. Remote PowerShell with `-EncodedCommand` raises `win_suspicious_powershell`.
 - In working hours, use the VM like an office computer: browse, edit documents, copy files, install a program. Write down what you did and when (UTC).
-- Use WordPad for documents, because `benign.ps1` closes Notepad about once a minute.
+- Use WordPad for documents (on Windows 11 24H2 or later, any editor except Notepad), because `benign.ps1` closes Notepad about once a minute.
 - Expect `win_autostart_registry` when a new program registers itself to start at logon. It counts as a false positive.
 
 After a detector restart, `log_volume_spike` stays silent for 1 h.
@@ -124,4 +124,4 @@ During the session, do not connect remotely or run `evaluator`, which raises `lo
 | The window ends in the future or is empty | Wait until 30 min after the last test, or correct `--start` and `--end`. Both need a time zone, such as `Z`. |
 | The dataset name exists | Use a new name. `--no-push` only rewrites `events.jsonl` and `meta.json`. |
 | Row counts differ | Run the export again. `--no-verify` skips the check. |
-| Long gap for `windows` | The agent had stopped. That time says nothing about false positives. |
+| Long gap for `windows` | Check that the agent was running. If it had stopped, that time says nothing about false positives. Without `benign.ps1`, an idle VM can send nothing for 30 min. |

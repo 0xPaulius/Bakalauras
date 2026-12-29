@@ -148,9 +148,9 @@ def main(argv: list[str] | None = None) -> int:
     out.write_text(json.dumps(result, indent=2, ensure_ascii=False))
     prevented = sum(r["defender_detections"] > 0 for r in result["intervals"])
     not_met = sum(r.get("prereqs") == "not_met" for r in result["intervals"])
-    print(f"{len(result['intervals'])} intervalai, {len(result['techniques'])} technikos "
+    print(f"Intervalai: {len(result['intervals'])}, technikos: {len(result['techniques'])} "
           f"({result['start']} .. {result['end']}) -> {out}")
-    print(f"Defender: {prevented} testai su aptikimu, {result['defender_unattributed']} nepriskirti; "
+    print(f"Defender: testai su aptikimu: {prevented}, nepriskirti aptikimai: {result['defender_unattributed']}; "
           f"prerekvizitai neįvykdyti: {not_met}")
     return 0
 

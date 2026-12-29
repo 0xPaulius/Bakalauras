@@ -3,12 +3,13 @@
 import { state } from "../state.js";
 import { t } from "../i18n.js";
 
+// tutorial — prijungimo instrukcijos raktas (maršrutizatoriui instrukcijos nėra).
 export const OS_META = {
-  macos:   { icon: "laptop_mac",     label: () => t("dev_os_macos") },
-  windows: { icon: "laptop_windows", label: () => t("dev_os_windows") },
-  linux:   { icon: "dns",            label: () => t("dev_os_linux") },
+  macos:   { icon: "laptop_mac",     label: () => t("dev_os_macos"),   tutorial: "macos" },
+  windows: { icon: "laptop_windows", label: () => t("dev_os_windows"), tutorial: "windows" },
+  linux:   { icon: "dns",            label: () => t("dev_os_linux"),   tutorial: "linux" },
   router:  { icon: "router",         label: () => t("dev_os_router") },
-  server:  { icon: "dns",            label: () => t("dev_os_server") },
+  server:  { icon: "dns",            label: () => t("dev_os_server"),  tutorial: "linux" },
   unknown: { icon: "devices_other",  label: () => t("dev_os_unknown") },
 };
 

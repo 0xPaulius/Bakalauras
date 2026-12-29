@@ -37,11 +37,14 @@ if [[ ! -f "$TEMPLATE" ]]; then
   exit 1
 fi
 
-if ! command -v syslog-ng >/dev/null 2>&1; then
+if command -v syslog-ng >/dev/null 2>&1; then
+  echo "[*] syslog-ng jau įdiegtas."
+elif command -v pacman >/dev/null 2>&1; then
   echo "[*] Diegiamas syslog-ng..."
   pacman -S --noconfirm --needed syslog-ng
 else
-  echo "[*] syslog-ng jau įdiegtas."
+  echo "Pirmiausia įdiekite syslog-ng (Ubuntu sistemoje: sudo apt install syslog-ng), tada scenarijų paleiskite iš naujo." >&2
+  exit 1
 fi
 
 # Kopijuojama tik pirmą kartą, nes vėliau $CONF jau būna įrašytas šio scenarijaus
@@ -91,4 +94,4 @@ logger -t bakalauras-test "syslog-ng forwarding test from $(hostname)"
 echo
 echo "[OK] Atlikta. Bandomasis pranešimas išsiųstas kompiuterio vardu '$(hostname)'."
 echo "     Būsenos įrašų siuntimą patikrinkite komanda: systemctl status bakalauras-status.timer"
-echo "     Skydelis: http://localhost:8080, puslapis „Įrenginiai“."
+echo "     Kompiuterį matysite skydelio puslapyje „Įrenginiai“."

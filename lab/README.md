@@ -13,7 +13,7 @@ Stebėjimui skirkite 25 val. Darbo 16–18 lentelių bandymams parenkite Linux k
 | `linux-target` | Ubuntu, Debian arba RHEL | 2 GB | Atakuojamas serveris (`sshd`, „rsyslog“, `auditd`) |
 | `kali` | Kali Linux | 2 GB | Atakuojantis kompiuteris (`hydra`, `nmap`) |
 
-Mašinas pavadinkite pagal lentelę. Tinklo ir Windows parengimas aprašytas [QUICKSTART.en.md](QUICKSTART.en.md). **Kaskart paleidę kolektorių iš naujo, pakartokite [1 dalies](QUICKSTART.en.md#1-host-network) `iptables` komandas**, kad mašinos turėtų interneto ryšį.
+Virtualiosiose mašinose nustatykite lentelėje nurodytus kompiuterių vardus. Tinklo ir Windows parengimas aprašytas [QUICKSTART.en.md](QUICKSTART.en.md). **Kaskart paleidę kolektorių iš naujo, pakartokite [1 dalies](QUICKSTART.en.md#1-host-network) `iptables` komandas**, kad mašinos turėtų interneto ryšį.
 
 ## 1. Kolektorius
 
@@ -146,7 +146,7 @@ Kolektoriuje komandas vykdykite po vieną. Jei vertinate stebėjimą be atakų, 
 
    Atakų rinkinį vertinkite kartą, be atakų – dukart. Antrąkart prie `run` pridėkite `--ml`. Visose antrojo vertinimo komandose pakeiskite `--run-id`, kad išliktų pirmieji rezultatai.
 
-Su 17 lentelės stulpeliu „Papildytos taisyklės“ lyginkite failo `eval-results/lab-win/runs/lab/metrics.json` lauką `technique_recall`. Eilutę „Iš viso“ atitinka `rule_covered` reikšmės `hits` ir `tests`.
+Su 17 lentelės stulpeliu „Papildytos taisyklės“ lyginkite failo `eval-results/lab-win/runs/lab/metrics.json` lauką `technique_recall`. Technikos eilutę atitinka jos reikšmės `detected_mapped` ir `evaluable`, o eilutę „Iš viso“ – `rule_covered` reikšmės `hits` ir `tests`.
 
 Su 16 lentele lyginkite rinkinių be atakų failus `eval-results/<rinkinys>/runs/<run-id>/metrics.json`.
 

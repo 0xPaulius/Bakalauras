@@ -2,7 +2,7 @@
 
 import { el, iconSpan, setText } from "./dom.js";
 import { state } from "./state.js";
-import { alertTitle, serverText, serviceLabel, t } from "./i18n.js";
+import { alertTitle, serverText, serviceLabel, sevLabel, t } from "./i18n.js";
 import { applyTheme } from "./charts.js";
 
 const PAGES = ["dashboard", "anomalies", "devices", "attack", "messages"];
@@ -151,13 +151,18 @@ function alertMatchesQuery(a, q) {
     a.source_ip || "",
     a.source_host || "",
     a.severity || "",
+    sevLabel(a.severity) || "",
     a.alert_type || "",
   ];
   return fields.some(f => f.toLowerCase().includes(q));
 }
 
-export function filteredAlerts() {
-  const src = state.showAllAlerts ? state.windowAlerts : state.alerts;
+// Lentelėse rodomas sąrašas: 20 naujausių arba visi įkelti.
+export function shownAlerts() {
+  return state.showAllAlerts ? state.windowAlerts : state.alerts;
+}
+
+export function filteredAlerts(src = shownAlerts()) {
   const q = state.search;
   return q ? src.filter(a => alertMatchesQuery(a, q)) : src;
 }

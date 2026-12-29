@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import re
+import unicodedata
 import uuid
 
 from app.services.json_file import write_json
@@ -55,8 +56,9 @@ def _valid_ip(ip: str) -> bool:
 
 
 def _slugify_hostname(name: str) -> str:
-    """Paverčia įrenginio pavadinimą į syslog hostname be tarpų."""
-    slug = re.sub(r"[^a-zA-Z0-9-]+", "-", name.strip().lower()).strip("-")
+    """Paverčia įrenginio pavadinimą į syslog hostname: be tarpų ir diakritinių ženklų („Š“ tampa „s“)."""
+    plain = "".join(ch for ch in unicodedata.normalize("NFKD", name) if not unicodedata.combining(ch))
+    slug = re.sub(r"[^a-z0-9-]+", "-", plain.lower()).strip("-")
     return slug or "device"
 
 

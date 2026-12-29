@@ -89,6 +89,7 @@ Kodą patogu pradėti skaityti nuo failo [detector.py](anomaly-detector/detector
 ## Pastabos
 
 - Kuo sistema skiriasi nuo kursiniame darbe sukurtos sistemos, parodyta darbo 26 lentelėje.
+- Darbe aprašytos septynios nuolat veikiančios paslaugos, o demonstracijoje jų šešios. Joje nėra paslaugos `alloy-gateway`, nes jos reikia tik kitiems Windows kompiuteriams prijungti.
 - Darbo 12 lentelėje nurodyta „Grafana“ 13.4.0, o čia naudojama 13.4.1, kurioje ištaisytos saugumo spragos.
 - Kode įrašytas slaptažodis skirtas tik demonstracijai ir bandymams. Diegiant sistemą įmonėje, slaptažodžius sugeneruoja `setup-collector.sh`.
 - Skydelio bibliotekų ir šriftų licencijos pateiktos faile [LICENSES.txt](dashboard/app/static/LICENSES.txt).

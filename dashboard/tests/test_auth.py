@@ -42,6 +42,7 @@ def test_production_scrypt_strength_hashes(monkeypatch):
 
 def test_user_added_by_another_process_can_log_in(store, tmp_path):
     path = tmp_path / "users.json"
+    assert store.role("admin") == "admin"   # failas jau perskaitytas
     written = path.stat().st_mtime_ns
     other = UserStore(path)   # pvz., manage_users CLI
     other.set_user("bob", "pw-bob", "viewer")
@@ -62,6 +63,7 @@ def test_verify_correct_and_wrong_password(store):
     assert store.verify("bob", "right") == "viewer"
     assert store.verify("bob", "wrong") is None
     assert store.verify("ghost", "x") is None
+    assert store.verify("bob", "\ud800") is None   # JSON leidžia ir ženklą, kurio UTF-8 užrašyti negali
 
 
 def test_salt_is_random_per_user(store):
@@ -155,14 +157,16 @@ def test_throttle_locks_after_max_failures(auth, monkeypatch):
 
 def test_throttle_window_resets(auth, monkeypatch):
     monkeypatch.setattr(auth, "_MAX_FAILURES", 3)
-    monkeypatch.setattr(auth, "_LOCKOUT_SECONDS", 0)  # langas iškart pasibaigęs
     key = "user|1.2.3.4"
     for _ in range(5):
         auth._record_failure(key)
-    auth._check_throttle(key)  # neturi mesti — langas pasibaigęs
+    monkeypatch.setattr(auth, "_LOCKOUT_SECONDS", 0)  # langas pasibaigęs
+    auth._check_throttle(key)  # neturi mesti
+    auth._record_failure(key)
+    assert auth._failures[key][0] == 1  # skaičiuojama iš naujo
 
 
-def test_cli_add_list_delete(tmp_path, capsys):
+def test_cli_add_list_delete(tmp_path, capsys, monkeypatch):
     from app import manage_users
     db = str(tmp_path / "users.json")
     manage_users.main(["--db", db, "add", "dave", "--role", "admin", "--password", "pw"])
@@ -171,3 +175,8 @@ def test_cli_add_list_delete(tmp_path, capsys):
     assert UserStore(db).verify("dave", "pw") == "admin"
     manage_users.main(["--db", db, "delete", "dave"])
     assert "dave" not in UserStore(db).list_users()
+
+    monkeypatch.setattr(manage_users.getpass, "getpass", lambda prompt: "")
+    with pytest.raises(SystemExit, match="tuščias"):
+        manage_users.main(["--db", db, "add", "erin"])
+    assert "erin" not in UserStore(db).list_users()

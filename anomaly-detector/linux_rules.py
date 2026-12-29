@@ -117,9 +117,10 @@ class LinuxEndpointRuleDetector:
 
     def _per_event(self, ev: AuditEvent, now) -> list[Alert]:
         out = []
+        # Namų katalogo sukūrimo įraše (op=add-home-dir) paskyros vardo nėra: apie ją praneša ADD_USER.
         if ev.type in ("ADD_USER", "USER_MGMT") and ev.fields.get("res") == "success" \
-                and "useradd" in ev.fields.get("exe", ""):
-            acct = ev.fields.get("acct", "?")
+                and "useradd" in ev.fields.get("exe", "") and "acct" in ev.fields:
+            acct = ev.fields["acct"]
             out.append(self._alert(now, "linux_account_created", "medium",
                 f"Sukurta nauja Linux paskyra '{acct}' ({ev.host})",
                 host=ev.host, details={"acct": acct, "key": acct}, sample=ev.raw))

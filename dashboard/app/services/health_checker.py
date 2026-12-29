@@ -1,6 +1,7 @@
 """
-Paslaugų būklės tikrinimas: Loki ir Alloy — tiesiogiai, syslog-ng ir galinių įrenginių — pagal
-naujausius jų žurnalus, detektoriaus — pagal gyvybės signalo failą.
+Paslaugų būklės tikrinimas: Loki ir Alloy — tiesiogiai, žurnalų rinkimo (syslog-ng) — pagal tai, ar
+gauta bet kurio įrenginio žurnalų, kompiuterių agentų — pagal jų telemetriją, detektoriaus — pagal
+gyvybės ženklo failą.
 """
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ DETECTOR_HEARTBEAT_PATH = os.path.join(os.path.dirname(ANOMALY_DB_PATH), "detect
 _HEARTBEAT_MAX_AGE = 120.0  # sekundės — kaip detektoriaus Docker healthcheck
 ALLOY_READY_URL = os.getenv("ALLOY_READY_URL", "http://alloy:12345/-/ready")
 _CACHE_TTL = 30.0  # sekundės
-# Galinių įrenginių agentų telemetrija (Windows / Linux Alloy per priėmimo mazgą).
+# Kompiuterių agentų telemetrija (Windows / Linux Alloy per priėmimo mazgą).
 _ENDPOINT_SELECTOR = '{job=~"windows|linux_endpoint"}'
 
 
@@ -95,7 +96,7 @@ class HealthChecker:
             ep_status, ep_msg = await self._check_endpoint_telemetry()
             if ep_status is not None:
                 services.append(ServiceHealth(
-                    name="endpoints", label="Galinių įrenginių telemetrija", status=ep_status, message=ep_msg))
+                    name="endpoints", label="Kompiuterių telemetrija", status=ep_status, message=ep_msg))
 
         detector_status, detector_msg = self._check_detector_health()
         services.append(ServiceHealth(
@@ -126,14 +127,14 @@ class HealthChecker:
     async def _check_endpoint_telemetry(self) -> tuple[str | None, str]:
         """
         Windows / Linux agentų telemetrijos šviežumas. Grąžina (None, "") tik jei per 7 d.
-        jos nebuvo (nerodome paslaugos naudotojams be galinių įrenginių); visam parkui
+        jos nebuvo (nerodome paslaugos, kai kompiuterių su agentais nėra); visam parkui
         nutilus lieka įspėjimas, o ne dingstanti eilutė.
         """
         now = datetime.datetime.now(datetime.timezone.utc)
         recent = await self._loki.query_range(
             _ENDPOINT_SELECTOR, start=now - datetime.timedelta(minutes=5), end=now, limit=1)
         if recent:
-            return "ok", "Galiniai įrenginiai siunčia telemetriją"
+            return "ok", "Kompiuteriai siunčia telemetriją"
         # backward + limit=1: naujausia eilutė per 7 d.
         newest = await self._loki.query_range(
             _ENDPOINT_SELECTOR, start=now - datetime.timedelta(days=7), end=now, limit=1)
@@ -155,7 +156,7 @@ class HealthChecker:
         try:
             age = time.time() - os.path.getmtime(DETECTOR_HEARTBEAT_PATH)
         except OSError:
-            return "critical", "Neveikia — gyvybės signalo nėra (paleiskite su --profile anomaly)"
+            return "critical", "Neveikia — gyvybės ženklo nėra (paleiskite su --profile anomaly)"
         if age > _HEARTBEAT_MAX_AGE:
-            return "critical", f"Neatsako — paskutinis gyvybės signalas prieš {int(age // 60)} min"
+            return "critical", f"Neatsako — paskutinis gyvybės ženklas prieš {int(age // 60)} min"
         return "ok", "Veikia normaliai"

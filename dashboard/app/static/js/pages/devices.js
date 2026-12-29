@@ -105,6 +105,12 @@ function mapNode(d, p) {
   return g;
 }
 
+// Kodėl žemėlapis ir lentelė tušti. Demonstracijoje kolektoriaus 514 prievadas nepasiekiamas.
+function noDevicesText() {
+  if (state.devices.length) return t("dev_none_online");
+  return t(state.health.demo_mode ? "demo_empty" : "map_empty");
+}
+
 function renderDeviceMap() {
   const host    = el("device-map");
   const emptyEl = el("device-map-empty");
@@ -116,21 +122,22 @@ function renderDeviceMap() {
   emptyEl?.classList.toggle("hidden", n > 0);
   if (!n) {
     host.replaceChildren();
-    if (emptyEl) {
-      emptyEl.textContent = state.devices.length ? t("dev_none_online") : t(state.health.demo_mode ? "demo_empty" : "map_empty");
-    }
+    if (emptyEl) emptyEl.textContent = noDevicesText();
     return;
   }
 
   const { width, height, cx, cy } = MAP;
-  const radius = Math.min(150, 95 + n * 4);
+  // Kai įrenginių daug, didėja ir apskritimas, ir brėžinys, kad tilptų visi mazgai ir jų pavadinimai.
+  const radius = Math.min(250, 95 + n * 4);
+  const top = Math.min(0, cy - radius - NODE_RADIUS - 2);
+  const bottom = Math.max(height, cy + radius + NODE_RADIUS + 18);
   const pos = devices.map((_, i) => {
     const angle = (-Math.PI / 2) + (2 * Math.PI * i / n);
     return { x: cx + radius * Math.cos(angle), y: cy + radius * Math.sin(angle) };
   });
 
   const svg = svgEl("svg", {
-    viewBox: `0 0 ${width} ${height}`, width: "100%",
+    viewBox: `0 ${top} ${width} ${bottom - top}`, width: "100%",
     style: `max-width:${width}px;height:auto`, "font-family": "Inter, sans-serif",
   });
   // Linijos — po mazgais, todėl pridedamos pirmos.
@@ -177,7 +184,7 @@ function iconButton(icon, title, onClick, className = "") {
 function actionsCell(d) {
   const td = cell("text-right whitespace-nowrap", iconButton("info", t("dev_info"), () => openDevice(d)));
   td.addEventListener("click", e => e.stopPropagation());
-  if (d.source === "registered" && state.health.demo_mode === false) {
+  if (d.source === "registered" && state.health.demo_mode === false && OS_META[d.os]?.tutorial) {
     td.appendChild(iconButton("help", t("dev_tutorial"), () => showDeviceTutorial(d)));
   }
   if (d.source === "registered") {
@@ -212,8 +219,8 @@ function renderDeviceTable() {
 
   const devs = visibleDevices(filteredDevices());
   if (!devs.length) {
-    emptyRow(tbody, 7, !state.devices.length ? t("map_empty")
-      : state.search ? `0 ${state.lang === "lt" ? "rezultatų" : "results"}` : t("dev_none_online"));
+    emptyRow(tbody, 7, state.search && state.devices.length
+      ? `0 ${state.lang === "lt" ? "rezultatų" : "results"}` : noDevicesText());
     return;
   }
   devs.forEach(d => tbody.appendChild(deviceRow(d)));
@@ -259,7 +266,7 @@ async function submitAddDevice() {
     const device = await apiSend("/api/devices", "POST", { name, ip, os });
     await ctx.loadDevices();
     navigate("devices");
-    if (state.health.demo_mode === false) showDeviceTutorial(device);
+    if (state.health.demo_mode === false) showDeviceTutorial(device, true);
     else closeDialog("device-modal");
   } catch (e) {
     showErr(serverText(e.message) || t("dev_err_ip"));
@@ -269,7 +276,7 @@ async function submitAddDevice() {
 }
 
 function renderTutorial(os) {
-  const key = os === "windows" || os === "linux" ? os : "macos";
+  const key = OS_META[os].tutorial;
   const collector = window.location.hostname || "<serverio-ip>";
   const fill = s => s.replace(/\{collector\}/g, collector);
 
@@ -296,9 +303,11 @@ function openTutorialPanel(icon, title, intro, pickOs) {
   openDialog("device-modal");
 }
 
-function showDeviceTutorial(device) {
+// added — įrenginys ką tik pridėtas (kitaip instrukcija atverta iš lentelės).
+function showDeviceTutorial(device, added = false) {
   if (!el("device-modal")) return;
-  openTutorialPanel("check_circle", t("dev_tut_heading"), t("dev_tut_intro")(device.name), false);
+  openTutorialPanel(added ? "check_circle" : "computer", t(added ? "dev_tut_heading" : "dev_connect_btn"),
+                    t("dev_tut_intro")(device.name), false);
   renderTutorial(device.os);
 }
 

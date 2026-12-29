@@ -229,8 +229,8 @@ class StatisticalDetector:
         if len(self.baseline_history) >= 5 and span_s >= warmup_s:
             return True
         logger.info(
-            f"Renkamas baseline: {len(self.baseline_history)} įrašų, "
-            f"{span_s / 60:.0f}/{warmup_s / 60:.0f} min (dabartinis: {current_count:.0f})"
+            f"Renkamas baseline: matavimų {len(self.baseline_history)}, "
+            f"{span_s / 60:.0f}/{warmup_s / 60:.0f} min (dabartinis kiekis: {current_count:.0f})"
         )
         return False
 
@@ -350,7 +350,7 @@ class MLDetector:
             try:
                 loaded = joblib.load(self.training_data_path)
                 self.training_data = deque(loaded, maxlen=self.training_data.maxlen)
-                logger.info(f"Įkelti {len(self.training_data)} treniravimo įrašai iš disko")
+                logger.info(f"Iš disko įkelta treniravimo įrašų: {len(self.training_data)}")
             except Exception as e:
                 logger.warning(f"Treniravimo duomenų įkėlimo klaida: {e}")
 
@@ -408,14 +408,16 @@ class MLDetector:
             for host, count in counts.items() if count > 0
         }
 
+    def _needed_samples(self) -> int:
+        """Kiek pavyzdžių reikia, kad modelis būtų mokomas."""
+        return self.training_data.maxlen if self.training_mode == "frozen" else self.min_training_samples
+
     def _train(self, host_features: dict[str, list[float]]) -> bool:
         """Moko modelį pagal ML_TRAINING_MODE. Grąžina False, jei mokymas nepavyko."""
         if self.frozen:
             return True
         self.training_data.extend(host_features.values())
-        needed = (self.training_data.maxlen if self.training_mode == "frozen"
-                  else self.min_training_samples)
-        if len(self.training_data) < needed:
+        if len(self.training_data) < self._needed_samples():
             return True
         try:
             self.model.fit(np.array(list(self.training_data)))
@@ -473,7 +475,7 @@ class MLDetector:
         if not self.is_trained:
             logger.info(
                 f"ML modelis renka duomenis: "
-                f"{len(self.training_data)}/{self.min_training_samples}"
+                f"{len(self.training_data)}/{self._needed_samples()}"
             )
             return []
 
@@ -691,7 +693,7 @@ def _log_settings():
 
 
 def _wait_for_loki(loki: LokiClient, max_wait: int = 300):
-    logger.info("Laukiama kol Loki bus pasiruošęs...")
+    logger.info("Laukiama, kol Loki bus pasiruošęs...")
     waited = 0
     while not loki.is_ready():
         if waited >= max_wait:

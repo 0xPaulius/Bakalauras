@@ -35,7 +35,7 @@ Ubuntu sistemoje atlikite šiuos veiksmus:
    sudo usermod -aG docker "$USER"
    ```
 
-2. **Archyvą išskleiskite pačiame kolektoriuje**, nes Windows kompiuteryje išskleisti scenarijai nepasileidžia.
+2. **Archyvą nukopijuokite į kolektorių ir išskleiskite jame**, nes Windows kompiuteryje išskleisti scenarijai nepasileidžia. Iš kito kompiuterio jį nukopijuosite komanda `scp programos_kodas_Paulius_Turauskas.zip <naudotojas>@192.168.1.10:`.
 
    ```bash
    unzip programos_kodas_Paulius_Turauskas.zip && cd programos_kodas_Paulius_Turauskas
@@ -46,8 +46,8 @@ Ubuntu sistemoje atlikite šiuos veiksmus:
 „Docker Desktop“ ir WSL 2 kolektoriui netinka, nes paprastai pasileidžia tik prisijungus naudotojui.
 
 - **Programa.** Windows Home kompiuteryje naudokite „VMware Workstation Pro“ (17 ar naujesnę versiją), kituose Windows leidimuose – „Hyper-V“. „Mac“ mažai tinka, nes jame mašina pasileidžia tik prisijungus naudotojui.
-- **Operacinė sistema.** Įdiekite Ubuntu Server 24.04 arba 26.04 LTS. Nuimkite žymą nuo „Set up this disk as an LVM group“, nes kitaip sistema gaus tik dalį disko. Pažymėkite „Install OpenSSH server“, o sąraše „Featured server snaps“ nežymėkite „docker“.
-- **Tinklas.** Pasirinkite tilto režimą (angl. *bridged*, „Hyper-V“ – išorinį virtualųjį jungiklį), ne NAT.
+- **Operacinė sistema.** Įdiekite Ubuntu Server 24.04 arba 26.04 LTS. Nuimkite žymą nuo „Set up this disk as an LVM group“, nes kitaip sistema gaus tik dalį disko. Pažymėkite „Install OpenSSH server“, o sąraše „Featured server snaps“ nežymėkite „docker“. Jei „Hyper-V“ mašina yra 2 kartos („Generation 2“), prieš pirmą paleidimą jos nustatymų skiltyje „Security“ pasirinkite šabloną „Microsoft UEFI Certificate Authority“, nes kitaip diegimo programa nepasileis.
+- **Tinklas.** Pasirinkite tilto režimą (angl. *bridged*), ne NAT. „Hyper-V“ lange „Virtual Switch Manager“ pirmiausia sukurkite išorinį („External“) virtualųjį jungiklį ir priskirkite jį mašinai.
 - **Paleidimas su „Hyper-V“.** Nustatyme „Automatic Start Action“ pasirinkite „Always start this virtual machine automatically“.
 - **Paleidimas su „VMware“.** Bibliotekoje dešiniuoju pelės klavišu spustelėkite „My Computer“, pasirinkite „Configure Auto Start VMs“ ir pažymėkite mašiną. Lange `services.msc` paslaugai „VMware Autostart Service“ nustatykite „Automatic“.
 - **Kompiuteris.** Prijunkite jį prie tinklo laidu ir išjunkite miego režimą.
@@ -56,7 +56,7 @@ Tada mašinoje atlikite 1 ir 2 [pasirengimo](#pasirengimas) žingsnius.
 
 ## Gamybinis režimas
 
-Jei keičiate kolektorių, senajame [sukurkite atsarginę kopiją](#atsarginė-kopija). Prieš diegimą į naujo kolektoriaus projekto katalogą nukopijuokite `.env` ir `certs/`, į namų katalogą – `kolektorius.tgz`. Po diegimo [atkurkite duomenis](#atsarginė-kopija).
+Jei keičiate kolektorių, senajame [sukurkite atsarginę kopiją](#atsarginė-kopija). Prieš diegimą į naujo kolektoriaus projekto katalogą nukopijuokite `.env` ir `certs/`, į namų katalogą – `kolektorius.tgz`. Tada senąjį kolektorių išjunkite, o naujajam skirkite jo IP adresą. Po diegimo [atkurkite duomenis](#atsarginė-kopija). Jei naujojo kolektoriaus adresas kitas, vykdykite ir [IP adreso keitimo](#priežiūra) nurodymus.
 
 1. **Paleiskite diegimo scenarijų su kolektoriaus IP adresu.**
 
@@ -117,7 +117,7 @@ Jei paketas netinka, į `/etc/rsyslog.conf` įrašykite vieną eilutę ir įvykd
 *.* @192.168.1.10:514     # UDP
 ```
 
-**„MikroTik“ maršrutizatorius.** Įvykdykite šias komandas. Su tikru įrenginiu jos neišbandytos.
+**„MikroTik“ maršrutizatorius.** Įvykdykite šias komandas. Jos išbandytos tik virtualiuose „RouterOS“ 7.25 ir 7.12 maršrutizatoriuose.
 
 ```
 /system/logging/action/set remote remote=192.168.1.10 remote-log-format=syslog
@@ -127,7 +127,7 @@ Jei paketas netinka, į `/etc/rsyslog.conf` įrašykite vieną eilutę ir įvykd
 /system/logging/add topics=critical action=remote
 ```
 
-Senesnėse „RouterOS“ versijose vietoj `remote-log-format=syslog` rašykite `bsd-syslog=yes`. Ugniasienės `drop` taisyklėms nustatykite `log=yes log-prefix=DROP`. Pagal įraše pridėtą žodį DROP sistema atpažįsta užblokuotą jungtį. Jei per 5 min. užblokuojama daugiau kaip 50 jungčių, rodomas įspėjimas „Padidėjęs blokuojamų jungčių kiekis“.
+Jei pirmoji komanda baigiasi klaida `expected end of command` (taip yra 7.12 versijoje), vietoj `remote-log-format=syslog` rašykite `bsd-syslog=yes`. Ugniasienės `drop` taisyklėms nustatykite `log=yes log-prefix=DROP`. Pagal įraše pridėtą žodį DROP sistema atpažįsta užblokuotą jungtį. Jei per 5 min. užblokuojama daugiau kaip 50 jungčių, rodomas įspėjimas „Padidėjęs blokuojamų jungčių kiekis“.
 
 ## Kompiuterių prijungimas
 

@@ -18,6 +18,10 @@ if command -v apt-get >/dev/null; then
   apt-get install -y -qq rsyslog rsyslog-gnutls auditd audispd-plugins
 elif command -v dnf >/dev/null; then
   dnf install -y -q rsyslog rsyslog-gnutls audit audispd-plugins
+  # RHEL 10 audito taisyklių įkėlimo priemonė, o minimaliose sistemose ir komanda „service“ yra
+  # atskiruose paketuose (RHEL 8 sistemoje „service“ yra pakete initscripts).
+  command -v augenrules >/dev/null || dnf install -y -q audit-rules
+  command -v service >/dev/null || dnf install -y -q initscripts-service || dnf install -y -q initscripts
 else
   echo "Reikia apt-get arba dnf" >&2
   exit 1

@@ -62,7 +62,7 @@ SOFTWARE.
 
 ==============================================================================
 Šriftas Inter 4.001
-Failai: fonts/5a66f8ce.woff2, fonts/efef4d9d.woff2, fonts/3604d9d4.woff2
+Failai: fonts/5a66f8ce.ttf, fonts/efef4d9d.ttf, fonts/3604d9d4.ttf
 Šaltinis: https://github.com/rsms/inter
 ==============================================================================
 
@@ -161,7 +161,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ==============================================================================
 Šriftas Material Symbols Outlined 2.929 (Copyright 2026 Google LLC)
-Failas: fonts/4ab0abc8.woff2
+Failas: fonts/4ab0abc8.ttf
 Šaltinis: https://github.com/google/material-design-icons
 ==============================================================================
 

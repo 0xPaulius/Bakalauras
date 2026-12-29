@@ -6,7 +6,7 @@ Naudotojų valdymo CLI.
   python -m app.manage_users passwd <vardas> [--password ...]
   python -m app.manage_users delete <vardas>
 
-Slaptažodis nenurodytas -> klausiama interaktyviai (getpass). Saugoma scrypt maiša
+Slaptažodis nenurodytas -> klausiama interaktyviai (getpass). Scrypt maiša įrašoma
 į USERS_DB_PATH (numatyta /state/users.json).
 """
 from __future__ import annotations
@@ -22,6 +22,8 @@ def _password(args) -> str:
     if args.password:
         return args.password
     pw = getpass.getpass("Slaptažodis: ")
+    if not pw:
+        sys.exit("Slaptažodis negali būti tuščias")
     if pw != getpass.getpass("Pakartokite: "):
         sys.exit("Slaptažodžiai nesutampa")
     return pw

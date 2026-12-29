@@ -195,4 +195,5 @@ class DeviceDetails(BaseModel):
     status: HostStatus | None = None
     history: list[StatusPoint] = []
     activity: list[ActivityItem] = []
-    alerts: list[AlertItem] = []
+    alerts: list[AlertItem] = []   # naujausi
+    alert_count: int = 0           # visi istorijoje saugomi šio įrenginio įspėjimai

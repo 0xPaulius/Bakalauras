@@ -63,6 +63,10 @@ def test_tail_after_interval_end_stops_at_next_interval_start():
     row = _row(result, "T1136.001")
     assert row["detected_mapped"] == 1
     assert [t["match"] for t in row["tests"]] == [None, "exact"]
+    # Lemia laikas: pirmam testui įspėjimas netenka ir tada, kai antras tikrina kitą techniką.
+    other = metrics.technique_recall(
+        [_interval("T1136.001", 0, 2), _interval("T1110.001", 3, 4)], ticks, window_s=300)
+    assert _row(other, "T1136.001")["detected_mapped"] == 0
 
 
 def test_late_alert_inside_tail_is_still_credited_when_no_test_follows():
@@ -123,6 +127,14 @@ def test_overlap_prefers_interval_on_the_alerts_host_then_matching_technique():
          _interval("T1110.001", 5, 15, host="192.168.122.50")], ticks, window_s=300)
     assert _row(result, "T1136.001")["detected_mapped"] == 1
     assert _row(result, "T1110.001")["detected"] is False
+    # Įrenginys svarbesnis už techniką, o technika — už vėlesnę intervalo pradžią.
+    by_host = metrics.technique_recall(
+        [_interval("T1110.001", 0, 10, host="WIN10-LAB"),
+         _interval("T1136.001", 5, 15, host="192.168.122.50")], ticks, window_s=300)
+    assert _row(by_host, "T1136.001")["detected"] is False
+    by_technique = metrics.technique_recall(
+        [_interval("T1136.001", 0, 10), _interval("T1110.001", 5, 15)], ticks, window_s=300)
+    assert _row(by_technique, "T1136.001")["detected_mapped"] == 1
 
 
 def test_interval_on_another_host_does_not_cut_the_tail():
@@ -213,3 +225,9 @@ def test_technique_table_renders_hits_over_evaluable_and_aggregate():
     table = report.technique_table({"technique_recall": result}, "RQ2", "tab:rq2")
     assert "T1136.001 & taip & 1/1 & 0 & 1" in table
     assert "mikro" in table and "makro" in table
+
+    missed = {"detected": False}
+    table = report.attacks_table({"per_attack": [
+        {"name": "T1105 #15_a & 50 %", "rule": {"detected": True, "latency_s": 90}, "statistical": missed, "ml": missed},
+    ]}, "Fazės", "tab:fazes")
+    assert r"T1105 \#15\_a \& 50 \% & 1.5 min & -- & -- \\" in table

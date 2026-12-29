@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import re
 from pathlib import Path
 
 _LAYER_NAMES = {"rule": "Taisyklės", "statistical": "Statistinis", "ml": "ML",
@@ -13,6 +14,11 @@ _LAYER_NAMES = {"rule": "Taisyklės", "statistical": "Statistinis", "ml": "ML",
 
 def _fmt(value: float) -> str:
     return f"{value:.3f}"
+
+
+def _latex(text: str) -> str:
+    """Atakos pavadinimas lentelei: prieš LaTeX specialiuosius ženklus (pvz., „#“) įrašoma „\\“."""
+    return re.sub(r"([_#&%$])", r"\\\1", text)
 
 
 def layers_table(metrics: dict, caption: str, label: str, key: str = "layers") -> str:
@@ -47,7 +53,7 @@ def attacks_table(metrics: dict, caption: str, label: str) -> str:
         return f"{entry['latency_s'] / 60:.1f} min"
 
     rows = [
-        f"{row['name'].replace('_', r'\_')} & {cell(row['rule'])} & {cell(row['statistical'])} "
+        f"{_latex(row['name'])} & {cell(row['rule'])} & {cell(row['statistical'])} "
         f"& {cell(row['ml'])} \\\\"
         for row in metrics["per_attack"]
     ]

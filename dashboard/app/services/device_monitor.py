@@ -76,7 +76,8 @@ class DeviceMonitor:
                     max(stamps), tz=datetime.timezone.utc).isoformat()
 
         # Momentinis kiekis apima ir dabartinę minutę, o 1 min intervalai baigiasi ties paskutine praėjusia
-        # minute. Todėl vien šios minutės įrašai reiškia „ką tik“ (kitaip prie „Aktyvus“ būtų „Negauta“).
+        # minute. Todėl vien šios minutės įrašai reiškia „ką tik“ (kitaip prie „Aktyvus“ būtų
+        # „Per 1 val. negauta“).
         for st in stats.values():
             if st["logs_5m"] > 0 and not st["last_seen"]:
                 st["last_seen"] = now.isoformat()

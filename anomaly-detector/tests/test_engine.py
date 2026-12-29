@@ -59,9 +59,7 @@ def test_engine_fills_attack_techniques_from_catalog():
 def test_queries_use_window_ending_at_virtual_now():
     loki = RecordingLokiClient()
     Engine(loki, enable_ml=False).run_cycle(T0)
-    _, start, end = next(c for c in loki.calls if "Failed password" in c[0])
-    assert end == T0
-    assert start == T0 - datetime.timedelta(minutes=5)
+    assert loki.calls and all(c[1:] == (T0 - datetime.timedelta(minutes=5), T0) for c in loki.calls)
     assert loki.metric_calls and all(at == T0 for _, at in loki.metric_calls)
 
 
@@ -127,8 +125,19 @@ def test_ml_off_by_default_and_runs_every_nth_cycle():
 
 
 def test_extra_matchers_scope_every_query():
-    loki = RecordingLokiClient()
-    Engine(loki, selectors=Selectors(extra_matchers='dataset="ait"'), enable_ml=False).run_cycle(T0)
+    class BusyLoki(RecordingLokiClient):
+        """Tiek įrašų, kad suveiktų visos kiekių taisyklės: tada prašoma ir pavyzdinių eilučių."""
+
+        def instant_query(self, query, at=None):
+            super().instant_query(query, at)
+            return [{"labels": {"host": "web-1"}, "value": 100.0}]
+
+    loki = BusyLoki()
+    engine = Engine(loki, selectors=Selectors(extra_matchers='dataset="ait"'), enable_ml=True,
+                    ml_every_n_cycles=1, ml_state_dir=None)
+    engine.stat_detector.baseline_history.extend((T0.timestamp() - 7200 + i, 1.0 + i % 2) for i in range(5))
+    raw, _ = engine.run_cycle(T0)
+    assert {"firewall_spike", "log_volume_spike", "high_error_rate"} <= {a.alert_type for a in raw}
     queries = [q for q, _, _ in loki.calls] + [q for q, _ in loki.metric_calls]
     assert queries
     assert all('dataset="ait"' in query for query in queries)

@@ -66,9 +66,12 @@ def test_demo_on_start_requires_synthetic_traffic(env, monkeypatch, traffic, dem
     calls = []
     monkeypatch.setattr(main, "SYNTHETIC_TRAFFIC", traffic)
     monkeypatch.setenv("DEMO_ON_START", demo)
+    monkeypatch.setenv("DASHBOARD_SECRET_KEY", "")
+    monkeypatch.setenv("SECRET_KEY_PATH", str(env.tmp / "secret.key"))
     monkeypatch.setattr(main.SyslogEmitter, "simulate_attack",
                         lambda self, scenario, web, router: calls.append(scenario))
     with TestClient(env.app):
+        assert (env.tmp / "secret.key").is_file()   # raktas sukuriamas iki pirmųjų užklausų
         assert calls == ["full"] * expected
         assert env.app.state.health_checker.demo_mode is bool(expected)
 
@@ -83,6 +86,8 @@ def test_add_device(client, monkeypatch):
     resp = client.post("/api/devices", headers=headers, json=body)
     assert resp.status_code == 201
     assert resp.json()["hostname"] == "laptop" and resp.json()["synthetic"] is False
+    named = client.post("/api/devices", headers=headers, json=body | {"name": "Šarūno nešiojamasis (2)"})
+    assert named.json()["hostname"] == "saruno-nesiojamasis-2"   # raidės be ženklų, ne „ar-no-ne-iojamasis“
 
     # Neįrašytas pakeitimas atmetamas, o sąrašas lieka toks, koks buvo.
     before = client.get("/api/devices", headers=headers).json()
@@ -192,7 +197,7 @@ def test_detector_health_follows_heartbeat(env):
 
 
 class _EndpointLoki:
-    """Netikras Loki: naujausia galinio įrenginio eilutė buvo prieš `age`."""
+    """Netikras Loki: naujausia kompiuterio telemetrijos eilutė buvo prieš `age`."""
 
     def __init__(self, age: datetime.timedelta):
         self.newest = datetime.datetime.now(datetime.timezone.utc) - age
@@ -206,7 +211,7 @@ class _EndpointLoki:
 
 
 @pytest.mark.parametrize("age, status, message", [
-    (datetime.timedelta(minutes=2), "ok", "Galiniai įrenginiai siunčia telemetriją"),
+    (datetime.timedelta(minutes=2), "ok", "Kompiuteriai siunčia telemetriją"),
     (datetime.timedelta(minutes=40), "warning", "Telemetrijos negaunama — paskutinė gauta prieš 40 min"),
     (datetime.timedelta(hours=3), "warning", "Telemetrijos negaunama — paskutinė gauta prieš 3 val."),
     (datetime.timedelta(days=2, hours=5), "warning", "Telemetrijos negaunama — paskutinė gauta prieš 2 d."),
@@ -364,14 +369,18 @@ def test_device_details_alerts_match_hostname(client, details, env):
     """Rodomi tik šio įrenginio įspėjimai, o sugadinti istorijos įrašai kitų įrašų nepaslepia."""
     (env.tmp / "anomaly_history.json").write_text(json.dumps([
         "sugadintas", {"timestamp": None, "alert_type": "ssh_bruteforce", "source_host": "web-server-01"},
-        {"timestamp": "2026-10-29T10:00:00+00:00", "alert_type": "ssh_bruteforce", "severity": "high",
-         "source_ip": "203.0.113.7", "source_host": "web-server-01", "detection_method": "rule", "details": {}},
+        *({"timestamp": f"2026-10-29T10:{minute}:00+00:00", "alert_type": "ssh_bruteforce", "severity": "high",
+           "source_ip": "203.0.113.7", "source_host": "web-server-01", "detection_method": "rule", "details": {}}
+          for minute in range(10, 32)),
         {"timestamp": "2026-10-29T11:00:00+00:00", "alert_type": "firewall_spike", "severity": "medium",
          "source_ip": "203.0.113.7", "source_host": "router-01", "detection_method": "rule", "details": {}},
     ]))
     body = client.get("/api/devices/web-server-01/details", headers=_login(client)).json()
     assert body["status"] is None and body["history"] == [] and body["activity"] == []
-    assert [a["alert_type"] for a in body["alerts"]] == ["ssh_bruteforce"]
+    assert {a["alert_type"] for a in body["alerts"]} == {"ssh_bruteforce"}
+    # Atsakyme – 20 naujausių įspėjimų, o skaičius apima visus.
+    assert len(body["alerts"]) == 20 and body["alerts"][0]["timestamp"] == "2026-10-29T10:31:00+00:00"
+    assert body["alert_count"] == 22
 
 
 @pytest.mark.parametrize("key", ["bad host", 'x"y', "a" * 256])
@@ -387,6 +396,11 @@ def test_device_details_self_needs_host_info(tmp_path):
     service = DeviceDetailsService(_DetailsLoki(), registry=None, alert_reader=None, host_info=HostInfo(str(tmp_path)))
     with pytest.raises(DeviceNotFound):
         service.resolve("self")
+    for name, text in {"hostname": "testhost\n", "os-release": 'NAME="Ubuntu"\nPRETTY_NAME="Ubuntu 24.04.5 LTS"\n',
+                       "version": "Linux version 6.8.0-90-generic (buildd@lcy02) #91-Ubuntu SMP\n"}.items():
+        (tmp_path / name).write_text(text)
+    assert HostInfo(str(tmp_path)).get() == {
+        "hostname": "testhost", "os": "linux", "os_version": "Ubuntu 24.04.5 LTS, Linux 6.8.0-90-generic"}
 
 
 def test_device_details_requires_login(client):

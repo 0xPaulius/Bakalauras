@@ -3,28 +3,28 @@
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url(/static/fonts/5a66f8ce.woff2) format('woff2');
+  src: url(/static/fonts/5a66f8ce.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Inter';
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url(/static/fonts/efef4d9d.woff2) format('woff2');
+  src: url(/static/fonts/efef4d9d.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Inter';
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url(/static/fonts/3604d9d4.woff2) format('woff2');
+  src: url(/static/fonts/3604d9d4.ttf) format('truetype');
 }
 @font-face {
   font-family: 'Material Symbols Outlined';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url(/static/fonts/4ab0abc8.woff2) format('woff2');
+  src: url(/static/fonts/4ab0abc8.ttf) format('truetype');
 }
 
 .material-symbols-outlined {

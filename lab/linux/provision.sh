@@ -4,7 +4,7 @@
 #
 #   sudo COLLECTOR=192.168.122.1 CA_FILE=/etc/ssl/certs/bakalauras-ca.crt ./provision.sh
 #
-# CA sertifikatą (certs/ca.crt) nukopijuokite į šį VM ir nurodykite CA_FILE. Šalia lab/ turi
+# CA sertifikatą (certs/ca.crt) nukopijuokite į šią VM ir nurodykite CA_FILE. Šalia lab/ turi
 # būti ir onboarding/ (kaip repozitorijoje).
 set -euo pipefail
 COLLECTOR="${COLLECTOR:?Nurodykite COLLECTOR=<kolektoriaus IP>}"

@@ -201,7 +201,9 @@ function renderSeverityBreakdown() {
   const box = el("sev-breakdown");
   if (!box) return;
   box.textContent = "";
-  setText("severity-scope", state.alertsLoaded ? t("total") + " " + numFmt(state.alerts.length) : "");
+  const shown = state.alerts.length;
+  const scope = state.windowAlerts.length > shown ? t("cards_scope")(shown) : `${t("total")} ${numFmt(shown)}`;
+  setText("severity-scope", state.alertsLoaded ? scope : "");
   if (!state.alerts.length) {
     const empty = document.createElement("div");
     empty.className = "empty";

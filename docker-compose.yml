@@ -136,6 +136,8 @@ services:
       - CHECK_INTERVAL=5           # s; gamybiniu režimu 60
       - SSH_BRUTE_THRESHOLD=5      # nesėkmingi prisijungimai iš vieno IP per 5 min.
       - LOG_SPIKE_MULTIPLIER=3.0   # z balo slenkstis
+      - BASELINE_WINDOW_HOURS=24   # duomenų kaupimo laikotarpis, val.
+      - ALERT_COOLDOWN_SECONDS=300 # pasikartojimų slopinimo laikas, s
       - ENABLE_ML=false            # išjungtas dėl klaidingų įspėjimų, vertinamas atskirai
     volumes:
       - ./anomaly-detector:/app:ro

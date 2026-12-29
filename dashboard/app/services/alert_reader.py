@@ -143,7 +143,7 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "title": "Windows: įtartinas PowerShell scenarijus",
         "explanation": (
             "Įvykdytas PowerShell scenarijus su įtartinais požymiais (įvykis 4104), "
-            "pvz., užmaskuotas kodas ar paslėptas langas."
+            "pvz., užmaskuotu kodu ar paslėptu langu."
         ),
         "recommendation": (
             "Peržiūrėkite scenarijų ir, jei jo neatpažįstate, atjunkite kompiuterį nuo tinklo "
@@ -174,7 +174,7 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "title": "Windows: failas įrašytas į paleisties aplanką",
         "explanation": (
             "Į automatinės paleisties (Startup) aplanką įrašytas failas — "
-            "taip kenkėjiška programa užsitikrina paleidimą po perkrovimo."
+            "taip kenkėjiška programa užsitikrina, kad veiks ir iš naujo paleidus kompiuterį."
         ),
         "recommendation": (
             "Patikrinkite failą ir pašalinkite jį, jei neatpažįstate."
@@ -184,8 +184,8 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "title": "Windows: pakeistas automatinės paleisties įrašas registre",
         "explanation": (
             "Registre pakeistas įrašas, pagal kurį programa paleidžiama įjungus kompiuterį ar "
-            "prisijungus (pvz., Run, RunOnce). Taip kenkėjiška programa užsitikrina paleidimą "
-            "po perkrovimo; tokį įrašą palieka ir kai kurios diegiamos programos."
+            "prisijungus (pvz., Run, RunOnce). Taip kenkėjiška programa užsitikrina, kad veiks ir iš naujo "
+            "paleidus kompiuterį; tokį įrašą palieka ir kai kurios diegiamos programos."
         ),
         "recommendation": (
             "Patikrinkite, kokia programa įrašyta ir ar ją diegėte. "
@@ -301,6 +301,8 @@ def _alert_id(raw: dict[str, Any]) -> str:
 _HOST_FROM_WINDOWS_SAMPLES = frozenset({"win_failed_logon_bruteforce", "win_password_spray"})
 _HOST_FROM_SYSLOG_SAMPLES = frozenset({"invalid_user_scan", "firewall_spike"})
 _MAX_SAMPLE_HOSTS = 3
+# Taip įraše žymima, kad Windows šaltinio adreso nenurodė („unknown“ rašo detektorius).
+_NO_ADDRESS = frozenset({"-", "unknown"})
 
 
 def _sample_host(alert_type: str, line: str) -> str:
@@ -336,6 +338,7 @@ def _derived_host(raw: dict[str, Any]) -> str:
 def _make_alert_item(raw: dict[str, Any]) -> AlertItem:
     alert_type = raw.get("alert_type", "unknown")
     title, explanation, recommendation = _translate(alert_type)
+    source_ip = raw.get("source_ip", "")
     return AlertItem(
         id=_alert_id(raw),
         timestamp=raw.get("timestamp", ""),
@@ -344,7 +347,7 @@ def _make_alert_item(raw: dict[str, Any]) -> AlertItem:
         title=title,
         explanation=explanation,
         recommendation=recommendation,
-        source_ip=raw.get("source_ip", ""),
+        source_ip="" if source_ip in _NO_ADDRESS else source_ip,
         # ID skaičiuojamas iš išsaugoto įrašo (raw nekeičiamas), tad nuo išvesto host nepriklauso.
         source_host=raw.get("source_host") or _derived_host(raw),
         detection_method=raw.get("detection_method", ""),

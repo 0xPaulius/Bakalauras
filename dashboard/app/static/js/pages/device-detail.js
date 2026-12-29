@@ -9,12 +9,12 @@ import { navigate, setCrumb } from "../shell.js";
 import { sparkline, token } from "../charts.js";
 import { openAlertInfo, sevBadge } from "../alert-dialog.js";
 import { isRecent, recentAlertsForDevice } from "../alert-window.js";
+import { REFRESH_MS, trailingThrottle } from "../throttle.js";
 import { deviceKey, osLabel, sourceLabel } from "./device-meta.js";
 
 let ctx = {};   // main.js funkcijos, gaunamos per init()
 
 const STALE_MS = 3 * 60 * 1000;   // senesnė būsena rodoma kaip pasenusi
-const REFRESH_MS = 12000;         // SSE „devices“ įvykiai (~kas 15 s) detalių neperkrauna dažniau
 const LOG_LIMIT = 100;
 
 // Veiksmo rūšis -> ikona; crit — raudona eilutė.
@@ -44,7 +44,7 @@ function currentDevice() {
   return {
     name: self ? t("src_self") : key, hostname: self ? "" : key, source: self ? "self" : "discovered",
     ip: "", os: "unknown", os_version: "", online: false, logs_5m: 0, logs_1h: 0, last_seen: null,
-    alert_count: detail.alerts.length,
+    alert_count: detail.alert_count,
   };
 }
 
@@ -63,13 +63,12 @@ export function openDeviceDetail() {
     state.deviceLogs = null;
     state.deviceTab = "actions";
   }
-  loadDeviceDetail();
+  detailRefresh.run();
 }
 
 export async function loadDeviceDetail() {
   const key = state.deviceKey;
   if (!key) return;
-  state._lastDeviceDetail = Date.now();
   try {
     const data = await fetchJSON(`/api/devices/${encodeURIComponent(key)}/details`);
     if (state.deviceKey !== key) return;    // kol laukėme, atidarytas kitas puslapis
@@ -97,9 +96,12 @@ async function loadDeviceLogs() {
   }
 }
 
-export function maybeRefreshDeviceDetail() {
-  if (state.page !== "devices" || !state.deviceKey) return;
-  if (Date.now() - state._lastDeviceDetail >= REFRESH_MS) loadDeviceDetail();
+const detailRefresh = trailingThrottle(() => {
+  if (state.page === "devices" && state.deviceKey) loadDeviceDetail();
+}, REFRESH_MS);
+
+export function refreshDeviceDetail() {
+  if (state.page === "devices" && state.deviceKey) detailRefresh.request();
 }
 
 function selectTab(tab) {

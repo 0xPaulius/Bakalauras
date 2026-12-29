@@ -11,6 +11,7 @@ pradžios taškas arba ribotas fragmentas).
 """
 from __future__ import annotations
 
+import html
 import json
 import re
 import unicodedata
@@ -161,9 +162,9 @@ def _classify_syslog(line: str) -> Found | None:
 
 def _win_fields(obj: dict) -> dict[str, str]:
     """<Data Name="K">V</Data> arba Name='K' (EventData) ir <K>V</K> (UserData, pvz. 1102) -> laukai."""
-    fields = dict(_DATA_RE.findall(str(obj.get("event_data") or "")))
-    fields.update(_USERDATA_RE.findall(str(obj.get("user_data") or "")))
-    return fields
+    fields = (_DATA_RE.findall(str(obj.get("event_data") or ""))
+              + _USERDATA_RE.findall(str(obj.get("user_data") or "")))
+    return {name: html.unescape(value) for name, value in fields}   # XML: „&gt;“ -> „>“
 
 
 def _from(ip: str) -> str:

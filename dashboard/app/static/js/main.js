@@ -7,11 +7,11 @@ import { applyLabels, t } from "./i18n.js";
 import { hideBanner, initNavigation, initShortcuts, initTheme, navigate, refreshFrameLabels, renderHealth, setLive,
          setNavCount, showBanner, updateSearchUI } from "./shell.js";
 import { recentThreats } from "./alert-window.js";
-import { trailingThrottle } from "./throttle.js";
+import { REFRESH_MS, trailingThrottle } from "./throttle.js";
 import { init as initAnomalies, populateLogsHostSelect, render as renderAnomaliesPage, renderPulseChart, renderRawLogs } from "./pages/anomalies.js";
 import { render as renderAttackPage } from "./pages/attack.js";
 import { enterDevicesPage, init as initDevices, render as renderDevicesPage } from "./pages/devices.js";
-import { init as initDeviceDetail, loadDeviceDetail, maybeRefreshDeviceDetail } from "./pages/device-detail.js";
+import { init as initDeviceDetail, loadDeviceDetail, refreshDeviceDetail } from "./pages/device-detail.js";
 import { init as initNotifications, loadNotificationSettings } from "./pages/notifications.js";
 import { closeRangeMenu, init as initOverview, populateTrafficDeviceSelect, render as renderOverview, renderAlertPanels,
          renderMetrics, renderRangeMenu, renderTrafficChart, renderTrafficDeviceStats } from "./pages/overview.js";
@@ -130,12 +130,9 @@ async function loadAttackCoverage() {
   renderAttackPage();
 }
 
-// SSE „alerts“ siunčiamas tik pasikeitus įspėjimams, todėl lango viduje gautas įvykis atidedamas, o ne
-// atmetamas: naujas aptikimas matomas per ≤ 15 s (5 s SSE ciklas ir 10 s langas).
-const ATTACK_REFRESH_MS = 10 * 1000;
 const attackCoverageRefresh = trailingThrottle(() => {
   if (state.page === "attack") loadAttackCoverage();
-}, ATTACK_REFRESH_MS);
+}, REFRESH_MS);
 
 function applyDevices(data) {
   state.devices = data.devices || [];
@@ -144,7 +141,7 @@ function applyDevices(data) {
   populateTrafficDeviceSelect();
   populateLogsHostSelect();
   renderTrafficDeviceStats();
-  if (state.page === "devices") { renderDevicesPage(); maybeRefreshDeviceDetail(); if (state.search) updateSearchUI(); }
+  if (state.page === "devices") { renderDevicesPage(); refreshDeviceDetail(); if (state.search) updateSearchUI(); }
 }
 
 async function loadDevices() {
@@ -192,18 +189,15 @@ function toggleLang() {
   if (state.page === "devices")   renderDevicesPage();
 }
 
-function maybeRefreshHistory() {
-  // Grafiko duomenys priklauso nuo pasirinkto laikotarpio ir įrenginio, todėl per SSE nesiunčiami:
-  // gavęs srauto įvykį, klientas juos įkelia pats, bet ne dažniau kaip kas 12 s.
-  const now = Date.now();
-  if (now - state._lastHistory > 12000) {
-    state._lastHistory = now;
-    loadTrafficHistory();
-    if (state.page === "anomalies") loadRawLogs();
-  }
-}
+// Grafiko duomenys priklauso nuo pasirinkto laikotarpio ir įrenginio, todėl per SSE nesiunčiami:
+// gavęs srauto arba įspėjimų įvykį, klientas juos įkelia pats.
+const historyRefresh = trailingThrottle(() => {
+  loadTrafficHistory();
+  if (state.page === "anomalies") loadRawLogs();
+}, REFRESH_MS);
 
 function enterPage(page) {
+  updateSearchUI();   // rezultatų skaičius priklauso nuo puslapio
   if (page === "anomalies") { renderAnomaliesPage(); loadRawLogs(); }
   if (page === "devices")   enterDevicesPage();
   if (page === "attack")    attackCoverageRefresh.run();
@@ -212,9 +206,9 @@ function enterPage(page) {
 
 const streamHandlers = {
   health:  applyHealth,
-  alerts:  applyAlerts,
+  alerts:  data => { applyAlerts(data); historyRefresh.request(); },
   devices: applyDevices,
-  traffic: data => { applyTrafficCurrent(data); maybeRefreshHistory(); },
+  traffic: data => { applyTrafficCurrent(data); historyRefresh.request(); },
 };
 
 function clearSearch() {
@@ -250,7 +244,7 @@ function closeRangeMenuOnOutsideClick(ev) {
 
 function refreshWhenVisible() {
   if (document.visibilityState !== "visible") return;
-  loadTrafficHistory();
+  historyRefresh.run();
   if (state.page === "devices" && state.deviceKey) loadDeviceDetail();
 }
 

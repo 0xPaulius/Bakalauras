@@ -7,6 +7,7 @@ import datetime
 import json
 
 from evaluation.adapters import ait
+from evaluation.schema import Event
 
 UTC = datetime.timezone.utc
 
@@ -68,6 +69,11 @@ def test_dnsmasq_only_when_requested(tmp_path):
 def test_intervals_cluster_by_phase(tmp_path):
     names = [iv.name for iv in ait.load(_scenario(tmp_path)).attacks]
     assert names == ["attacker_http", "attacker_change_user", "escalated_command"]
+    # Artimos tos pačios fazės eilutės sudaro vieną intervalą, o po ilgesnės pertraukos prasideda kitas.
+    marked = [Event(ts=datetime.datetime(2022, 1, 24, 4, minute, tzinfo=UTC), host="h", message="m",
+                    is_attack=True, attack_labels=["scan"]) for minute in (0, 8, 30)]
+    spans = ait._cluster_intervals(marked, datetime.timedelta(minutes=10))
+    assert [(iv.start.minute, iv.end.minute) for iv in spans] == [(0, 8), (30, 30)]
 
 
 def test_events_outside_the_dataset_window_are_dropped(tmp_path):

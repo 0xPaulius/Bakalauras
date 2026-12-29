@@ -6,7 +6,7 @@ Teiginių patikra trunka apie 15 min. [Matavimų](#kaip-vyksta-matavimas) atlikt
 
 ## Darbo teiginių patikra
 
-**Visi 546 automatiniai testai sėkmingi (N8 reikalavimas).** [Paleiskite testus](#testai-be-docker), kaip aprašyta darbo 83 puslapyje.
+**Visi 546 automatiniai testai sėkmingi (N8 reikalavimas).** Kataloge `gynimas` [paleiskite testus](../README.md#patikra-testai-ir-sustabdymas) komanda `docker compose run --rm testai`. Linux kompiuteryje juos galima paleisti ir [be „Docker“](#testai-be-docker), kaip aprašyta darbo 83 puslapyje.
 
 **21 įspėjimų tipas susietas su ATT&CK technikomis (darbo 9 lentelė).** ATT&CK yra viešas atakų būdų (technikų) sąrašas. Kataloge `anomaly-detector` raskite failą [attack_catalog.py](../anomaly-detector/attack_catalog.py). Atverkite jį teksto redaktoriumi, pvz., „Notepad“. Palyginkite sąrašą `CATALOG` su 9 lentele. Technikų kodai turi sutapti, pvz., tipo `ssh_bruteforce` kodas yra `T1110.001`. Iš viso tipų yra 24, bet trys iš jų neturi kodų.
 
@@ -146,7 +146,7 @@ Su darbu lyginkite skaičius, kuriuos ekrane parodė komanda `score`. Sluoksnio 
 | `--run-id ml-frozen` | `ml` | 2 iš 4 | 263 iš 1 148 (22,9 %) |
 | `--run-id ml-frozen-500` | `ml` | 2 iš 4 | 586 iš 1 148 (51,0 %) |
 
-Jei komandos `score` eilutėje beveik vien nuliai, tas sluoksnis neskirtas rinkinio atakoms aptikti.
+Jei komandos `score` eilutėje beveik vien nuliai, o lentelėje tokios eilutės nėra, tas sluoksnis neskirtas rinkinio atakoms aptikti.
 
 Rezultatus rasite darbo 52 puslapyje. Paskutinių dviejų eilučių `FP` reikšmės darbe pateiktos tik procentais.
 
@@ -158,6 +158,7 @@ OTRF rinkinyje visi langai be atakos yra tušti. Todėl reikšmė „0 iš 499�
 | --- | --- |
 | Pranešime minimas failas `docker-compose.yml` | Terminalas atvertas kitame kataloge. Pakartokite [pasirengimo](#pasirengimas) 1 ir 3 žingsnius. Jei `mkdir` praneša, kad katalogas jau yra, tęskite. |
 | `PermissionError` (Linux) | Įvykdykite `echo "EVAL_UID=$(id -u)" >> .env` ir `echo "EVAL_GID=$(id -g)" >> .env`. Jei nepavyko `ingest`, [išvalykite duomenis](#išvalymas). Pakartokite nepavykusią komandą. |
+| `OSError: [Errno 22]` (Windows) | Antivirusinė programa užblokavo rinkinio failą, nes jame įrašytos atakų komandos. Atnaujinkite antivirusinę programą ir pakartokite nepavykusią komandą. |
 | `504 Server Error` | Rinkinio svetainė neatsako. Komandą pakartokite vėliau. |
 | Komanda `ingest` nutrūko arba parodė per mažai įvykių | Uždarykite kitas programas ir patikrinkite, ar pakanka [atminties ir vietos diske](#pasirengimas). Linux kompiuteryje diskas turi būti užpildytas mažiau nei 90 %. Jei rodoma `FileNotFoundError` arba įvykių per mažai, pakartokite atsisiuntimą. [Išvalykite duomenis](#išvalymas) ir pakartokite `ingest`. |
 | Nepavyko kuri nors kita komanda | Pakartokite nepavykusią komandą. Nutrūkęs atsisiuntimas bus tęsiamas. |
@@ -167,7 +168,7 @@ Kitų pranešimų ieškokite [pagrindinio](../README.md#jei-paleisti-nepavyko) i
 
 ## Išvalymas
 
-Prieš kartodami `ingest` šia komanda ištrinkite į „Loki“ įkeltus įrašus. Katalogų dar netrinkite.
+Prieš kartodami `ingest`, šia komanda ištrinkite į „Loki“ įkeltus įrašus. Katalogų dar netrinkite.
 
 ```sh
 docker compose -p vertinimas -f docker-compose.yml --profile eval down -v --rmi local

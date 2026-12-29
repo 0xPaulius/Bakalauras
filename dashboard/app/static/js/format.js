@@ -10,7 +10,7 @@ export function formatDetailValue(v) {
   if (v && typeof v === "object") {
     return Object.entries(v).map(([k, value]) => detailLabel(k) + ": " + formatDetailValue(value)).join(", ");
   }
-  if (typeof v === "number" && Number.isInteger(v)) return numFmt(v);
+  if (typeof v === "number") return v.toLocaleString(locale(), { maximumFractionDigits: 4 });   // tiek palieka detektorius
   return String(v);
 }
 

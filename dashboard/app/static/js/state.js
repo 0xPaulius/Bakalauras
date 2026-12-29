@@ -10,7 +10,7 @@ export const state = {
   stepSeconds:  0,
   alertsLoaded: false,
   alerts:       [],      // 20 naujausių — lentelėms
-  windowAlerts: [],      // iki 100 naujausių — paskutinės valandos langui (grėsmės, žemėlapis)
+  windowAlerts: [],      // iki 100 naujausių — paskutinės valandos langui (grėsmės, žemėlapis) ir žurnalų grafikui
   showAllAlerts:false,   // ar rodyti iki 100 naujausių įspėjimų
   rawLogs:      [],      // anomalijų puslapio „Žurnalo įrašai“
   logsHost:     "",      // pasirinktas įrenginys logų rodiniui
@@ -30,6 +30,4 @@ export const state = {
   deviceLogs:   null,    // „Visi logai“ skirtukas (null — dar nekrauta)
   deviceSort:   "cpu",   // programų rikiavimas: cpu | mem
   deviceTab:    "actions", // veiksmų skydelio skirtukas: actions | logs
-  _lastDeviceDetail: 0,  // detalių atnaujinimo throttle žyma
-  _lastHistory: 0,      // grafiko atnaujinimo throttle žyma
 };

@@ -14,7 +14,7 @@
       "datasource": { "type": "loki", "uid": "loki" },
       "targets": [
         {
-          "expr": "sum(count_over_time({job=\"syslog\", host=~\"$host\"} [1m]))",
+          "expr": "sum(count_over_time({job=~\"syslog|windows|linux_endpoint\", host=~\"$host\"} [1m]))",
           "legendFormat": "Visi logai",
           "refId": "A"
         },
@@ -53,7 +53,7 @@
       }
     },
     {
-      "title": "Logai pagal severity",
+      "title": "Logai pagal svarbos lygį",
       "type": "piechart",
       "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 },
       "datasource": { "type": "loki", "uid": "loki" },
@@ -66,7 +66,7 @@
       ]
     },
     {
-      "title": "Top 10 šaltinių (hosts)",
+      "title": "10 dažniausių šaltinių",
       "type": "bargauge",
       "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 },
       "datasource": { "type": "loki", "uid": "loki" },
@@ -81,7 +81,7 @@
       },
       "targets": [
         {
-          "expr": "topk(10, sum by (host) (count_over_time({job=\"syslog\"} | host != \"\" [$__range])))",
+          "expr": "topk(10, sum by (host) (count_over_time({job=~\"syslog|windows|linux_endpoint\"} | host != \"\" [$__range])))",
           "legendFormat": "{{host}}",
           "refId": "A",
           "instant": true
@@ -89,7 +89,7 @@
       ]
     },
     {
-      "title": "Top programos",
+      "title": "10 dažniausių programų",
       "type": "bargauge",
       "gridPos": { "h": 8, "w": 8, "x": 16, "y": 8 },
       "datasource": { "type": "loki", "uid": "loki" },
@@ -112,8 +112,8 @@
       ]
     },
     {
-      "title": "SSH nesėkmingi prisijungimai",
-      "description": "Failed SSH login bandymai per laiką",
+      "title": "Nesėkmingi SSH prisijungimai",
+      "description": "Nesėkmingų SSH prisijungimų skaičius per 5 min.",
       "type": "timeseries",
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
       "datasource": { "type": "loki", "uid": "loki" },
@@ -140,8 +140,8 @@
       }
     },
     {
-      "title": "Firewall DROP/REJECT",
-      "description": "Blokuoti paketai ugniasienėje",
+      "title": "Ugniasienės blokavimai (DROP, REJECT)",
+      "description": "Ugniasienės užblokuotų paketų skaičius per 5 min.",
       "type": "timeseries",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
       "datasource": { "type": "loki", "uid": "loki" },
@@ -160,7 +160,7 @@
       }
     },
     {
-      "title": "Saugumo žurnalai (Live)",
+      "title": "Saugumo žurnalai (tiesiogiai)",
       "description": "Realaus laiko saugumo logų srautas",
       "type": "logs",
       "gridPos": { "h": 10, "w": 24, "x": 0, "y": 24 },

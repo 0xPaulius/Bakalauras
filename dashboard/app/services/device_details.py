@@ -135,5 +135,6 @@ class DeviceDetailsService:
         status, history, activity = await asyncio.to_thread(_assemble, status_rows, activity_rows, now)
 
         ip = next((d.get("ip", "") for d in self._registry.list_all() if d.get("hostname") == host), "")
-        alerts = alerts_for_device(ip, host, self._alert_reader.read_all())[:ALERT_LIMIT]
-        return DeviceDetails(status=status, history=history, activity=activity, alerts=alerts)
+        alerts = alerts_for_device(ip, host, self._alert_reader.read_all())
+        return DeviceDetails(status=status, history=history, activity=activity,
+                             alerts=alerts[:ALERT_LIMIT], alert_count=len(alerts))

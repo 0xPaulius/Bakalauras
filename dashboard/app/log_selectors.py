@@ -1,8 +1,8 @@
 """
 Bendras žurnalų srautų (job) selektorius dashboard užklausoms.
 
-Į srautą įtraukiami ir syslog (Linux/tinklas), ir windows (endpoint telemetrija),
-kad galiniai įrenginiai matytųsi grafikuose, įrenginių žemėlapyje ir būklėje.
+Į srautą įtraukiami ir syslog (Linux/tinklas), ir windows (kompiuterių telemetrija),
+kad ir Windows kompiuteriai matytųsi grafikuose, įrenginių žemėlapyje ir būklėje.
 """
 from __future__ import annotations
 
