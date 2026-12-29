@@ -37,7 +37,7 @@ export function openDialog(id) {
   (items.find(x => x.tagName !== "BUTTON") || items[0])?.focus();
 }
 
-export function closeDialog(id) {
+function closeDialog(id) {
   el(id)?.classList.add("hidden");
 }
 

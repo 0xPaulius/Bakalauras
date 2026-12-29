@@ -82,14 +82,14 @@ class DeviceMonitor:
         if not host:
             return {}
         h = host["hostname"]
-        return {h: {"id": f"host:{h}", "name": SELF_DEVICE_NAME, "hostname": h, "os": host["os"],
-                    "os_version": host["os_version"], "source": "self"}}
+        return {h: {"name": SELF_DEVICE_NAME, "hostname": h, "os": host["os"], "os_version": host["os_version"],
+                    "source": "self"}}
 
     @staticmethod
     def _discovered_nodes(hosts: Iterable[str]) -> dict[str, dict]:
         """Loki `host` etiketėse aptikti kompiuteriai, išskyrus įrašus vien su IP adresu."""
         return {
-            h: {"id": f"host:{h}", "name": h, "hostname": h, "os": "unknown", "os_version": "", "source": "discovered"}
+            h: {"name": h, "hostname": h, "os": "unknown", "os_version": "", "source": "discovered"}
             for h in hosts if not _IP_ONLY.match(h)
         }
 

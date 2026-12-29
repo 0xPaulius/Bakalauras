@@ -70,7 +70,7 @@ def test_devices_cannot_be_added_or_simulated(client, method, path):
     assert client.request(method, path, headers=_login(client), json={}).status_code in (404, 405)
 
 
-def _full_disk(path, payload, **kwargs):
+def _full_disk(path, payload):
     raise OSError("No space left on device")
 
 

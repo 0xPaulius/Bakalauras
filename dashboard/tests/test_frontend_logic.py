@@ -45,7 +45,7 @@ assert.equal(w.worstSeverity([rule("medium", 0), rule("high", 0)]), "high");
 assert.equal(w.worstSeverity([]), "");
 assert.equal(w.worstSeverity([{ severity: "toString" }]), "");
 
-// Įrenginio atitikimas — kaip device_monitor._matches
+// Įrenginio atitikimas — kaip device_monitor.alerts_for_device
 const vm = { hostname: "DESKTOP-2PBNCEJ" };
 assert.equal(w.alertMatchesDevice({ source_host: "web-1, DESKTOP-2PBNCEJ" }, vm), true);
 assert.equal(w.alertMatchesDevice({ source_host: "DESKTOP-2PBNCEJ2" }, vm), false);
@@ -320,11 +320,18 @@ const devicesPage = await import("./js/pages/devices.js");
 const { renderDeviceDetail } = await import("./js/pages/device-detail.js");
 const anomaliesPage = await import("./js/pages/anomalies.js");
 
-// Kol įrenginių nėra, žemėlapis ir lentelė pataria tą patį.
+// Kolektorius sąraše yra visada. Kol kitų įrenginių nėra, žemėlapis ir lentelė pataria, kaip juos prijungti.
+const kolektorius = { name: "Šis serveris", hostname: "kolektorius", source: "self", os: "linux",
+                      online: false, logs_5m: 0, last_seen: null };
 state.page = "devices";
+state.devices = [kolektorius];
 devicesPage.render();
 assert.equal(shown["device-map-empty"].textContent, t("map_empty"));
 assert.equal(shown["devices-tbody"].textContent, t("map_empty"));
+state.devices = [kolektorius, { ...kolektorius, name: "biuro-pc", hostname: "biuro-pc", source: "discovered" }];
+devicesPage.render();
+assert.equal(shown["device-map-empty"].textContent, t("dev_none_online"));
+assert.equal(shown["devices-tbody"].textContent, t("dev_none_online"));
 
 // Prijungimo langas rodo pasirinktos sistemos veiksmus ir kolektoriaus adresą.
 devicesPage.init();
@@ -335,7 +342,7 @@ shown["device-tut-os"].on.change({ target: { value: "linux" } });
 assert.match(shown["device-tut-steps"].textContent, /localhost:6514/);
 assert.match(shown["device-tut-code"].textContent, /setup\.sh/);
 
-state.devices = [{ id: "host:biuro-pc", name: "biuro-pc", hostname: "biuro-pc", source: "discovered", os: "unknown", online: true,
+state.devices = [{ name: "biuro-pc", hostname: "biuro-pc", source: "discovered", os: "unknown", online: true,
                    logs_5m: 3, last_seen: null }];
 devicesPage.render();
 

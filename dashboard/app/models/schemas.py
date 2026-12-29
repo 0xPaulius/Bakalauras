@@ -80,7 +80,6 @@ class HealthStatus(BaseModel):
 
 class DeviceNode(BaseModel):
     """Vienas mazgas įrenginių žemėlapyje (savas serveris arba aptiktas kompiuteris)."""
-    id: str
     name: str
     hostname: str
     os: str = "unknown"             # "linux" (this server) | "unknown"

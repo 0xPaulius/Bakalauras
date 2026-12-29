@@ -102,9 +102,9 @@ function mapNode(d, p) {
   return g;
 }
 
-// Kodėl žemėlapis ir lentelė tušti.
+// Kodėl žemėlapis ir lentelė tušti. Pats kolektorius sąraše yra visada, todėl svarbu, ar yra kitų įrenginių.
 function noDevicesText() {
-  return t(state.devices.length ? "dev_none_online" : "map_empty");
+  return t(state.devices.some(d => d.source !== "self") ? "dev_none_online" : "map_empty");
 }
 
 function renderDeviceMap() {
